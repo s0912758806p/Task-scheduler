@@ -199,7 +199,7 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 
 ### 部署到 Vercel
 
-1. 把專案匯入 Vercel。`vercel.json` 已指定 framework（Next.js）、輸出目錄 `.next`，以及 build 指令 `npm run db:migrate && npm run build`。
+1. 把專案匯入 Vercel。`vercel.json` 已指定 framework（Next.js）、輸出目錄 `.next`、build 指令 `npm run db:migrate && npm run build`，以及 `ignoreCommand`（commit 只改了 `docs/uptime.md` 時跳過建置）。
 2. 接上 Neon，**正式與非正式各用一個資料庫**（Vercel CLI 需 47 版以上，可用 `npx vercel@latest`）：
    - 正式：`vercel integration add neon --billing-plan free_v3 --meta region=sin1 -e production`
    - Preview 與本機開發：`vercel integration add neon --name task-scheduler-preview --billing-plan free_v3 --meta region=sin1 --meta auth=false -e preview -e development`
@@ -209,6 +209,14 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 4. （選填）要提供 GitHub／Google 登入時，把 OAuth 的 callback 設成正式網域：`https://task-scheduler-rouge-gr925.vercel.app/api/auth/callback/github`、`…/api/auth/callback/google`。Preview 網址每次部署都不同，所以 OAuth 登入只在正式網址可用。
 5. 部署。migration 失敗會讓部署失敗，不會上線。
 6. 部署後檢查執行期 log 沒有 `Rate limiting could not determine a client IP`。讀不到用戶端 IP 時，Better Auth 會讓所有人共用同一個計數，任何人每分鐘送 5 次登入就能把所有人鎖住；若出現這行，請在 Better Auth 設定的 `advanced.ipAddress.ipAddressHeaders` 指定 `x-vercel-forwarded-for` 等 Vercel 提供的標頭。
+
+### 每日健康檢查
+
+[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:00 檢查正式網站的 `/login` 與 `/api/auth/ok`，把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
+
+- 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
+- 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。
+- 任一項檢查不是 200 時，照樣記錄，但這次執行會標成失敗，GitHub 會寄通知信。
 
 ### 管理者：處理被搶註的 email
 

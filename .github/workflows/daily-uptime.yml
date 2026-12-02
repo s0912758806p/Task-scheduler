@@ -1,0 +1,77 @@
+# Daily production health check, logged to docs/uptime.md.
+# - Runs every day at 01:00 UTC (09:00 Asia/Taipei), or by hand from the Actions tab.
+# - Probes /login (page) and /api/auth/ok (server API) on the production site and appends one
+#   row (Taipei time, status codes, response times in ms, ✅/❌) to docs/uptime.md.
+# - Commits to the default branch `release` as the repo owner's GitHub noreply address, so the
+#   commit counts toward the owner's contribution graph without exposing a real email.
+# - Pushes with the built-in GITHUB_TOKEN: pushes made with it do not trigger other workflows,
+#   so release-to-main.yml does not run. vercel.json's ignoreCommand skips the Vercel build when
+#   a commit only touches docs/uptime.md.
+# - If any probe fails, the row is still committed and the run is then marked failed, so GitHub
+#   sends the usual failure notification.
+name: Daily Uptime Check
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SITE: https://task-scheduler-rouge-gr925.vercel.app
+      LOG: docs/uptime.md
+      BRANCH: release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: release
+
+      - name: Probe production
+        id: probe
+        run: |
+          probe() {
+            # prints "<http_code> <ms>"; curl still prints -w output on timeout/connection errors (code 000)
+            local out
+            out=$(curl -s -o /dev/null --max-time 30 --retry 2 --retry-connrefused \
+              -w '%{http_code} %{time_total}' "$SITE$1" || true)
+            echo "$out" | awk '{ printf "%s %d\n", ($1 == "" ? "000" : $1), $2 * 1000 }'
+          }
+          read -r page_code page_ms < <(probe /login)
+          read -r api_code api_ms < <(probe /api/auth/ok)
+          if [ "$page_code" = 200 ] && [ "$api_code" = 200 ]; then ok=true; mark='✅'; else ok=false; mark='❌'; fi
+          now=$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')
+          echo "| $now | $page_code | $page_ms | $api_code | $api_ms | $mark |" >> "$LOG"
+          tail -n 1 "$LOG"
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "mark=$mark" >> "$GITHUB_OUTPUT"
+          echo "day=${now%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push
+        env:
+          MARK: ${{ steps.probe.outputs.mark }}
+          DAY: ${{ steps.probe.outputs.day }}
+        run: |
+          git config user.name 's0912758806p'
+          git config user.email '46482724+s0912758806p@users.noreply.github.com'
+          git add "$LOG"
+          git commit -m "chore(uptime): $DAY $MARK"
+          for attempt in 1 2 3; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            sleep 10
+          done
+          exit 1
+
+      - name: Fail when the site is down
+        if: steps.probe.outputs.ok != 'true'
+        run: |
+          echo "::error title=Production check failed::$(tail -n 1 "$LOG")"
+          exit 1

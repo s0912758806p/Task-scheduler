@@ -1,1 +1,6 @@
-{ "framework": "nextjs", "buildCommand": "npm run db:migrate && npm run build", "outputDirectory": ".next" }
+{
+  "framework": "nextjs",
+  "buildCommand": "npm run db:migrate && npm run build",
+  "outputDirectory": ".next",
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs/uptime.md'"
+}
