@@ -10,7 +10,9 @@
 //     start/end of string or whitespace, so `today's` stays in the title.
 // `locale` only changes the `chips` text; parsing never depends on it.
 // `#` and `!` tokens must follow start-of-string or whitespace (so `C#` stays in the title).
-// When a kind of token repeats the last one wins; every recognised token leaves the title.
+// When a kind of token repeats: within one language the last one wins; across languages English
+// wins (the zh pass runs before the en pass), so `x !high !低` → High, `x 明天 today` → today.
+// Every recognised token leaves the title.
 // Invalid M/D (2/30, 13/1) is not a date and stays in the title.
 import { addDays, diffDays, formatMonthDay, relativeDue } from './dates';
 import type { Locale } from '@/lib/i18n/locale';

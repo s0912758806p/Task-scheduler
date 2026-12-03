@@ -5,13 +5,13 @@
 // `system` follows prefers-color-scheme), the Redux store (one per tab) and the undo stack +
 // toaster (the store posts API error toasts through the same toaster, wording them with the current
 // dictionary through a ref that follows the locale — the store is created once, so a language switch
-// keeps the Redux data). dayjs's global locale is
-// set during render from the locale (zh-tw / en) so dates format the same on server and client.
+// keeps the Redux data). There is no global dayjs locale (mutating it during render is not safe on
+// the server): components format with a per-call `.locale(...)`, and AntD's DatePicker formats
+// through the ConfigProvider locale; the zh-tw locale data is registered by the import below.
 import { ConfigProvider, theme as antdTheme } from 'antd';
 import enUS from 'antd/locale/en_US';
 import zhTW from 'antd/locale/zh_TW';
-import dayjs from 'dayjs';
-import 'dayjs/locale/zh-tw';
+import 'dayjs/locale/zh-tw'; // registers zh-tw (used per call and by AntD's zh_TW DatePicker)
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { I18nProvider, useLocale, useT } from '@/client/i18n';
@@ -28,7 +28,6 @@ function ThemedAntd({ children }: { children: ReactNode }) {
   const effective = useEffectiveTheme(pref);
   const t = TOKENS[effective];
   const locale = useLocale();
-  dayjs.locale(locale === 'en' ? 'en' : 'zh-tw');
   return (
     <ConfigProvider
       locale={locale === 'en' ? enUS : zhTW}

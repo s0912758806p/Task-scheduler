@@ -88,7 +88,7 @@ export const baseQueryWithAuth: BaseQueryFn<string | FetchArgs, unknown, FetchBa
   return result;
 };
 
-/** User-facing text for an RTK Query error: the dictionary text for the body's `code`, else generic (network/timeout failures have their own text). */
+/** User-facing text for an RTK Query error: the dictionary text for the body's `code`, else generic with the HTTP status (network/timeout failures have their own text; a code like PARSING_ERROR is never shown: HTTP status if known, else errors.tryAgain). */
 export function errorMessage(error: unknown, t: Messages): string {
   const e = error as FetchBaseQueryError | undefined;
   if (e && typeof e.status === 'number') {
@@ -99,7 +99,10 @@ export function errorMessage(error: unknown, t: Messages): string {
     return t.errors.generic(e.status);
   }
   if (e?.status === 'FETCH_ERROR' || e?.status === 'TIMEOUT_ERROR') return t.errors.network;
-  return t.errors.generic(typeof e?.status === 'string' ? e.status : 'UNKNOWN');
+  // PARSING_ERROR / CUSTOM_ERROR / anything else: never show the raw RTK code. A non-JSON HTTP reply
+  // (e.g. a plain-text 504 from a function timeout) still has its HTTP status; otherwise be generic.
+  const http = (e as { originalStatus?: unknown } | undefined)?.originalStatus;
+  return typeof http === 'number' ? t.errors.generic(http) : t.errors.tryAgain;
 }
 
 /** The FetchBaseQueryError inside a rejected queryFulfilled. */

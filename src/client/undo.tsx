@@ -191,7 +191,7 @@ export function useUndo() {
         const status = httpStatus(err);
         if (status === 404) toaster.show(kind === 'undo' ? t.undoGone : t.redoGone);
         else if (status === null) toaster.show(kind === 'undo' ? t.cannotUndo : t.cannotRedo);
-        // Other HTTP errors: the API layer already showed the server's message.
+        // Other HTTP errors: the API layer already toasted dictionary text for the error code.
       }
     }
     return {

@@ -5,7 +5,7 @@
 // tag contains the query, case-insensitive; empty query → the 3 most recently updated, otherwise up to
 // 6; meta `<board name> · <status>`) and actions (「動作」: new task, go to Today, toggle theme,
 // import / export, enable due reminders, undo, switch language (id `switch-language`: setLocale to
-// the other locale), switch to each board; the query filters them by label).
+// the other locale; its language name is rendered in a <span lang=…>), switch to each board; the query filters them by label).
 // ↑/↓ move the highlight, hover moves it, Enter runs it, Esc is the Modal's own; keys of an IME
 // composition (isImeEnter, Safari's keyCode-229 Enter included) are ignored. Enter on a task opens
 // `/b/<boardId>?task=<id>`. No match at all → `palette.empty(q)` (「找不到「q」— 按 ↵ 直接建立成新任務」) and Enter creates
@@ -14,7 +14,7 @@
 // export-all-data everywhere and the board actions on a board) / `onReminders` (enables due-date reminders); both work everywhere.
 import { Modal } from 'antd';
 import { usePathname, useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useGetBoardsQuery, useGetTasksQuery } from '@/client/api';
 import { useLocale, useSetLocale, useT } from '@/client/i18n';
 import { useTaskCommands } from '@/client/commands';
@@ -24,6 +24,8 @@ import { setPaletteOpen } from '@/client/uiSlice';
 import { useUndo } from '@/client/undo';
 import { useToday } from '@/client/useToday';
 import { isImeEnter } from '@/lib/ime';
+import { htmlLang, type Locale } from '@/lib/i18n/locale';
+import { LANGUAGE_NAMES } from '@/lib/i18n/messages';
 import { parseQuickAdd } from '@/lib/quickAddParser';
 import { nextTheme } from '@/lib/theme';
 import styles from './CommandPalette.module.scss';
@@ -31,6 +33,20 @@ import styles from './CommandPalette.module.scss';
 export interface CommandPaletteProps {
   onExportImport: () => void;
   onReminders: () => void;
+}
+
+/** The other language's name inside `label` wrapped in <span lang=…> (WCAG 3.1.2); text unchanged. */
+function withLangSpan(label: string, other: Locale): ReactNode {
+  const name = LANGUAGE_NAMES[other];
+  const at = label.indexOf(name);
+  if (at < 0) return label;
+  return (
+    <>
+      {label.slice(0, at)}
+      <span lang={htmlLang(other)}>{name}</span>
+      {label.slice(at + name.length)}
+    </>
+  );
 }
 
 interface Item {
@@ -69,6 +85,7 @@ export function CommandPalette(props: CommandPaletteProps) {
 function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
   const t = useT();
   const locale = useLocale();
+  const otherLocale: Locale = locale === 'en' ? 'zh-TW' : 'en';
   const setLocale = useSetLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -210,7 +227,7 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
                       onMouseMove={() => setActive(index)}
                       onClick={() => !item.disabled && item.run()}
                     >
-                      <span className={styles.label}>{item.label}</span>
+                      <span className={styles.label}>{item.id === 'switch-language' ? withLangSpan(item.label, otherLocale) : item.label}</span>
                       {item.meta && <span className={styles.meta}>{item.meta}</span>}
                     </div>
                   );

@@ -1,6 +1,6 @@
 // Traditional Chinese dictionary: the source of truth for the `Messages` shape. The English
-// dictionary is typed as Widen<typeof zhTW>, so a missing/extra key or different function
-// parameters fail `tsc`. Each feature adds its own section here and in en.ts.
+// dictionary is typed as Widen<typeof zhTW>, so a missing/extra key or a different function
+// parameter type fails `tsc` (parameter count is only checked at runtime by test/i18n/messages.test.ts). Each feature adds its own section here and in en.ts.
 import type { ApiErrorCode } from '../../apiErrorCodes';
 import type { ImportWarningCode } from '../../importWarnings';
 
@@ -21,6 +21,7 @@ export const zhTW = {
   },
   errors: {
     generic: (status: number | string) => `發生錯誤（${status}）`,
+    tryAgain: '發生錯誤，請稍後再試',
     taskGone: '這筆任務已不存在',
     network: '無法連線到伺服器，請檢查網路後再試',
     codes: {

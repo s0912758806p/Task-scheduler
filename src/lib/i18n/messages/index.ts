@@ -1,5 +1,8 @@
 // Typed dictionaries. `Messages` is derived from the zh-TW dictionary with literals widened to
-// string (function leaves keep their parameters), and `en` must match it exactly.
+// string (function leaves keep their parameters), and `en` must match it exactly: a missing/extra
+// key or a different parameter type fails `tsc`; a different parameter COUNT still type-checks
+// (fewer parameters are assignable) and is caught only by the runtime `.length` check in
+// test/i18n/messages.test.ts.
 import type { Locale } from '../locale';
 import { en } from './en';
 import type { Priority } from '../../types';

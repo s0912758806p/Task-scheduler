@@ -6,14 +6,14 @@
 // tasks, done ones prefixed 「✓ 」; the value is only those live tasks — an id the list cannot show,
 // e.g. a soft-deleted prerequisite, is not displayed and is dropped by the next change, because the
 // server refuses non-live prerequisites with 400 INVALID_DEPENDENCY) and, for an existing task,
-// 建立時間. Each change goes to onChange as a partial patch; whether that is a server update or a
+// 建立時間 (formatted with a per-call dayjs locale, never the global one). Each change goes to onChange as a partial patch; whether that is a server update or a
 // draft is the panel's business.
 // Labels, placeholders and the 建立時間 format come from the dictionary (`detail`, `priority`).
 // Popup open/close is reported through onPopupChange so Esc closes the dropdown, not the panel.
 import { DatePicker, Select } from 'antd';
 import dayjs from 'dayjs';
 import { useId } from 'react';
-import { useT } from '@/client/i18n';
+import { useLocale, useT } from '@/client/i18n';
 import { priorityName } from '@/lib/i18n/messages';
 import type { Priority, Task } from '@/lib/types';
 import { cleanTags } from '@/lib/validation';
@@ -40,6 +40,7 @@ const PRIORITY_VALUES: Priority[] = [0, 1, 2, 3];
 export function TaskFields(props: TaskFieldsProps) {
   const { selfId, boardTasks, onChange, onPopupChange } = props;
   const t = useT();
+  const locale = useLocale();
   const id = useId();
 
   const depOptions = boardTasks
@@ -127,7 +128,7 @@ export function TaskFields(props: TaskFieldsProps) {
       {props.createdAt && (
         <div className={styles.row}>
           <span className={styles.label}>{t.detail.createdAt}</span>
-          <span className={styles.value}>{dayjs(props.createdAt).format(t.detail.createdAtFormat)}</span>
+          <span className={styles.value}>{dayjs(props.createdAt).locale(locale === 'en' ? 'en' : 'zh-tw').format(t.detail.createdAtFormat)}</span>
         </div>
       )}
     </div>

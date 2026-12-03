@@ -1,7 +1,8 @@
 'use client';
 // Client side of the UI language. I18nProvider carries the locale the server resolved
 // (app/layout.tsx) so server and client render the same text; without a provider the context
-// falls back to zh-TW (so components render, and tests run, without one).
+// falls back to zh-TW (so components render, and tests run, without one). When the prop changes
+// (router.refresh after the language was switched elsewhere) the provider follows it.
 // - useLocale(): current Locale. useT(): its typed dictionary.
 // - useSetLocale(): (l) => void — writes the `lang` cookie (path=/, 1 year, SameSite=Lax), updates
 //   the context right away and calls router.refresh() so server components follow.
@@ -17,6 +18,13 @@ const I18nContext = createContext<Ctx>({ locale: 'zh-TW', t: zhTW, setLocale: ()
 export function I18nProvider({ locale: initial, children }: { locale: Locale; children: ReactNode }) {
   const router = useRouter();
   const [locale, setState] = useState(initial);
+  // The server's locale wins: when the prop changes (router.refresh after another tab switched the
+  // language) follow it. React's "adjust state when a prop changes" pattern, no effect needed.
+  const [seen, setSeen] = useState(initial);
+  if (seen !== initial) {
+    setSeen(initial);
+    setState(initial);
+  }
   const setLocale = useCallback(
     (next: Locale) => {
       document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; SameSite=Lax`;

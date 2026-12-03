@@ -197,9 +197,23 @@ describe('errorMessage', () => {
       en.errors.generic(418),
     );
     expect(errorMessage({ status: 502, data: undefined }, en)).toBe(en.errors.generic(502));
-    expect(errorMessage({ status: 'PARSING_ERROR', originalStatus: 200, data: '', error: 'x' }, en)).toBe(
-      en.errors.generic('PARSING_ERROR'),
-    );
+  });
+
+  it('never shows a raw RTK code: PARSING_ERROR with an HTTP status uses the status text', () => {
+    // e.g. a plain-text 504 from a Vercel function timeout
+    const e = { status: 'PARSING_ERROR', originalStatus: 504, data: 'An error occurred', error: 'x' };
+    expect(errorMessage(e, en)).toBe(en.errors.generic(504));
+    expect(errorMessage(e, zhTW)).toBe(zhTW.errors.generic(504));
+    expect(errorMessage(e, en)).not.toContain('PARSING_ERROR');
+  });
+
+  it('never shows a raw RTK code: CUSTOM_ERROR or an unknown shape without a status says try again later', () => {
+    const custom = { status: 'CUSTOM_ERROR', error: 'boom' };
+    expect(errorMessage(custom, en)).toBe(en.errors.tryAgain);
+    expect(errorMessage(custom, zhTW)).toBe('發生錯誤，請稍後再試');
+    expect(errorMessage({ status: 'PARSING_ERROR', originalStatus: 200, data: '', error: 'x' }, en)).toBe(en.errors.generic(200));
+    expect(errorMessage(undefined, zhTW)).toBe(zhTW.errors.tryAgain);
+    for (const m of [errorMessage(custom, en), errorMessage(undefined, en)]) expect(m).not.toMatch(/CUSTOM_ERROR|UNKNOWN/);
   });
 
   it('words a network failure or timeout with errors.network', () => {

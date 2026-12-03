@@ -23,6 +23,7 @@ export const en: Messages = {
   },
   errors: {
     generic: (status: number | string) => `Something went wrong (${status})`,
+    tryAgain: 'Something went wrong. Please try again later',
     taskGone: 'This task no longer exists',
     network: "Can't reach the server. Check your connection and try again",
     codes: {

@@ -318,7 +318,10 @@ describe('Sidebar', () => {
       fireEvent.click(await screen.findByRole('menuitem', { name: /Language/ }));
       const english = await screen.findByRole('menuitem', { name: /English/ });
       expect(english.className).toContain('selected'); // the current language is checked
-      fireEvent.click(screen.getByRole('menuitem', { name: /中文/ }));
+      expect(english.querySelector('[lang]')?.getAttribute('lang')).toBe('en');
+      const chinese = screen.getByRole('menuitem', { name: /中文/ });
+      expect(chinese.querySelector('[lang]')?.getAttribute('lang')).toBe('zh-Hant');
+      fireEvent.click(chinese);
       expect(setLocale).toHaveBeenCalledWith('zh-TW');
     });
 

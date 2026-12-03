@@ -17,6 +17,7 @@
 
 A kanban task manager with a cross-board **Today** view that groups everything overdue, due today and due this week, so you know what to do first. The UI is available in English and Traditional Chinese: <https://task-scheduler-rouge-gr925.vercel.app/login?lang=en> (your choice is remembered in a `lang` cookie).
 
+- **Quick add in English:** the quick-add box understands `!urgent` / `!high` / `!medium` / `!low`, `#tags`, `today`, `tomorrow`, full weekday names (`friday` = the next Friday) and `next monday`, in any UI language and case-insensitive. Words must be whitespace-delimited (`today's` stays in the title) and abbreviations such as `Mon` are not parsed. Chinese keywords keep working too.
 - **Try it without signing up:** the login page's "Try it without signing up" (「不註冊，直接試用」) button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
 - **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request.
 - **Engineering highlights** (details in [技術亮點](#技術亮點)):
@@ -81,10 +82,16 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 | `#標籤`（全形 `＃` 也可），可以寫好幾個 | 標籤 | `#前端 #bug` |
 | `今天` `明天` `後天` | 截止日 | `明天` |
 | `下週一` … `下週日` | 下週的那一天 | `下週五` |
+| `!urgent` `!high` `!medium` `!low` | 優先級（英文，不分大小寫） | `!high` |
+| `today` `tomorrow` | 截止日（英文） | `tomorrow` |
+| `monday` … `sunday` | 今天之後最近的那一天（1–7 天後；若今天就是週四，`thursday` 是下週四） | `friday` |
+| `next monday` … `next sunday` | 和 `下週一` … `下週日` 一樣：下週的那一天 | `next friday` |
 | `月/日` | 今年的那天；已經過了就是明年 | `12/25` |
 | 其他文字 | 任務標題 | |
 
 例如輸入 `修 bug !高 #前端 明天`，會建立標題「修 bug」、優先級高、標籤「前端」、明天到期的任務。`!` 和 `#` 要放在開頭或空格後面才會被當成語法（所以 `C#` 仍是標題的一部分）。
+
+英文寫法（上表的 `!urgent`、`today`、`monday`、`next monday` 等）不分大小寫，**不論介面是中文還是英文都能用**，也可以和中文寫法混用。規則：英文字必須前後是空白或在整句的開頭／結尾，所以 `today's` 不會被當成日期；星期只認完整名稱，`Mon`、`Sat` 這類縮寫不算。同一種語法重複時，同一種語言取最後一個，中英文混用時英文優先（`x !high !低` 是高、`x 明天 today` 是今天）。注意這是行為改變：中文標題裡獨立出現的英文星期或 `today`／`tomorrow`（例如「準備 Monday 會議」）現在會被當成截止日；不想被解析時，把它和相鄰的字連在一起寫，或加上不是空白的字元（例如 `Monday's`）。
 
 ### 指令面板（⌘K）
 
@@ -243,7 +250,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 
 - **語言只有兩種**：`zh-TW`（預設）與 `en`，型別 `Locale`（`src/lib/i18n/locale.ts`）。決定順序：`lang` cookie → `Accept-Language` → `zh-TW`；`proxy.ts` 看到 `?lang=` 就寫入 cookie 並 302 到去掉參數的網址。伺服器端用 `getLocale()`／`getServerMessages()`（`src/lib/i18n/server.ts`），API route 用 `localeFromHeaders(req.headers)`；用戶端用 `useT()`／`useLocale()`／`useSetLocale()`（`src/client/i18n.tsx`）。
 - **字典**：`src/lib/i18n/messages/zh-TW.ts` 是來源，`en.ts` 是翻譯；範例任務在 `src/lib/i18n/samples/`，用 `sampleTasks(locale)` 取。要新增一句畫面文字：先加到 `zh-TW.ts` 的對應區塊（需要帶變數的寫成函式），再在 `en.ts` 補英文，元件用 `t.區塊.key`，不要把中文或英文直接寫在元件裡。
-- **`Widen` 型別**：`Messages = Widen<typeof zhTW>`（`messages/index.ts`）把字面值放寬成 `string`、函式保留參數，`en` 以它為型別。少一個 key、多一個 key 或函式參數不同，`npx tsc --noEmit` 都會失敗；`test/i18n/messages.test.ts` 另外在執行期比對 key 與函式參數個數。
+- **`Widen` 型別**：`Messages = Widen<typeof zhTW>`（`messages/index.ts`）把字面值放寬成 `string`、函式保留參數，`en` 以它為型別。少一個 key、多一個 key 或函式參數的型別不同，`npx tsc --noEmit` 都會失敗；函式參數的個數（參數比較少的函式仍能通過 tsc）則由 `test/i18n/messages.test.ts` 在執行期比對 `.length` 把關，同時也比對 key。
 - **防漏翻關卡**：`test/i18n/no-hardcoded-cjk.test.ts` 掃 `app/`、`src/` 與 `proxy.ts` 的程式碼（去掉註解後），出現中日韓文字就失敗並列出 `檔案:行號`；只有白名單裡的檔案可以含中文（中文字典、中文範例、中文隱私權說明、快速新增與日期的中文關鍵字、資料庫裡固定存中文的 `訪客`／`我的看板`）。新增畫面文字走字典就不會被擋。
 - **伺服器只回代碼**：API 的 `message` 一律英文，畫面上的文字由用戶端依 `code` 從字典取（見下方「資安設計」的「錯誤與匯入警告只傳代碼」）。
 - **分享預覽圖**：`app/layout.tsx` 的 `generateMetadata()` 依語言指向 `public/og-zh.png` 或 `public/og-en.png`（1200×630）。

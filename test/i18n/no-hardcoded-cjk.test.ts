@@ -2,12 +2,16 @@
 // that own Chinese text. Comments are ignored (they may be in Chinese); string literals, template
 // literals and JSX text are not. A new UI string must go through the dictionaries
 // (src/lib/i18n/messages), never into a component. Each allowlist entry says why it may have CJK.
+// Covered: CJK punctuation, kana, CJK Ext-A + ideographs, Hangul syllables, full-width forms.
+// Known limitation: the comment stripper is not a JS parser, so `//` inside a regex literal or in
+// JSX text is taken as the start of a comment and the rest of that line is not scanned.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
-const CJK = /[　-〿一-鿿＀-￯]/;
+// CJK symbols/punctuation, kana, CJK Ext-A, CJK ideographs, Hangul syllables, full-width forms.
+const CJK = /[　-〿぀-ヿ㐀-䶿一-鿿가-힯＀-￯]/;
 
 /** Files allowed to contain CJK, with the reason. Everything else must stay clean. */
 const ALLOW: Record<string, string> = {
@@ -17,7 +21,7 @@ const ALLOW: Record<string, string> = {
   'src/lib/quickAddParser.ts': 'parses Chinese quick-add keywords (明天, 下週…) on purpose',
   'src/lib/dates.ts': 'formats and parses Chinese weekday/date words on purpose',
   'src/server/services/guests.ts': 'GUEST_NAME stays 訪客 in the database (existing data)',
-  'src/server/services/boards.ts': 'DEFAULT_BOARD_NAME stays 我的看板 (existing data, recognised as default)',
+  'src/server/services/boards.ts': 'DEFAULT_BOARD_NAMES holds the default board name per language (我的看板 / My board); existing boards keep 我的看板 in the database',
 };
 
 const SCAN_ROOTS = ['app', 'src'];
@@ -119,6 +123,12 @@ describe('stripComments / findCjk (self-test)', () => {
     expect(findCjk('const a = `x ${y} 你好`;')).toEqual([1]);
     expect(findCjk('const a = `x ${f({ k: 1 }) + "你好"}`;')).toEqual([1]);
     expect(findCjk('const a = `// 你好`;')).toEqual([1]);
+  });
+  it('reports kana, Hangul and CJK Extension A', () => {
+    expect(findCjk(`const a = 'ひらがな';`)).toEqual([1]);
+    expect(findCjk(`const a = 'カタカナ';`)).toEqual([1]);
+    expect(findCjk(`const a = '한글';`)).toEqual([1]);
+    expect(findCjk(`const a = '\u3400㐀';`)).toEqual([1]);
   });
   it('reports full-width punctuation', () => {
     expect(findCjk(`const a = 'a，b';`)).toEqual([1]);

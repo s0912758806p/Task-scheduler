@@ -205,6 +205,14 @@ describe('CommandPalette', () => {
     expect(setLocale).toHaveBeenCalledWith('en');
   });
 
+  it('zh: the language name in the switch item carries lang="en"', async () => {
+    renderPalette();
+    await screen.findByText('撰寫 API 規格文件');
+    const option = screen.getByRole('option', { name: '切換語言（English）' });
+    expect(option.querySelector('[lang]')?.getAttribute('lang')).toBe('en');
+    expect(option.querySelector('[lang]')?.textContent).toBe('English');
+  });
+
   describe('in English', () => {
     const enInput = () => screen.getByPlaceholderText('Search tasks and boards, or type a command…');
 
@@ -215,6 +223,8 @@ describe('CommandPalette', () => {
       fireEvent.change(enInput(), { target: { value: 'lang' } });
       const option = screen.getByRole('option', { name: 'Switch language (中文)' });
       expect(option.id).toBe('palette-switch-language');
+      expect(option.querySelector('[lang]')?.getAttribute('lang')).toBe('zh-Hant');
+      expect(option.querySelector('[lang]')?.textContent).toBe('中文');
       fireEvent.keyDown(enInput(), { key: 'Enter' });
       expect(setLocale).toHaveBeenCalledWith('zh-TW');
     });

@@ -4,7 +4,7 @@
 // items. All texts come from the dictionary (`userMenu`, `common`):
 // - Privacy: a link to /privacy (everyone).
 // - Language: a submenu with each language in its own name (LANGUAGE_NAMES), the current one
-//   checked; choosing one calls useSetLocale().
+//   checked, each name in a <span lang=…> (WCAG 3.1.2); choosing one calls useSetLocale().
 // - Sign out: signs out via Better Auth and does a full navigation to /login (drops this user's
 //   cached data).
 // - A one-click trial account (isAnonymous) shows t.common.guestName as its name (the DB keeps 訪客)
@@ -20,7 +20,7 @@ import { signOut } from '@/client/authClient';
 import { endTrial } from '@/components/GuestBanner/GuestBanner';
 import { useLocale, useSetLocale, useT } from '@/client/i18n';
 import { IconCheck, IconGlobe, IconLock, IconLogout, IconTrash } from '@/components/icons';
-import { LOCALES, type Locale } from '@/lib/i18n/locale';
+import { htmlLang, LOCALES, type Locale } from '@/lib/i18n/locale';
 import { LANGUAGE_NAMES } from '@/lib/i18n/messages';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import styles from './Sidebar.module.scss';
@@ -48,7 +48,7 @@ export function UserMenu({ user }: { user: SidebarUser }) {
       icon: <IconGlobe />,
       children: LOCALES.map((l) => ({
         key: `lang-${l}`,
-        label: LANGUAGE_NAMES[l],
+        label: <span lang={htmlLang(l)}>{LANGUAGE_NAMES[l]}</span>,
         icon: l === locale ? <IconCheck /> : <span style={{ width: 16 }} />,
       })),
     },
