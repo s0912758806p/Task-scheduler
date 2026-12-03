@@ -59,7 +59,7 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
   const { openByBoard, focusCount } = useMemo(() => {
     if (!tasks) return { openByBoard: null, focusCount: 0 };
     const open = new Map<string, number>();
-    for (const t of tasks) if (t.status !== 'done') open.set(t.boardId, (open.get(t.boardId) ?? 0) + 1);
+    for (const task of tasks) if (task.status !== 'done') open.set(task.boardId, (open.get(task.boardId) ?? 0) + 1);
     const groups = focusGroups(tasks, indexById(tasks), today);
     return { openByBoard: open, focusCount: groups.overdue.length + groups.today.length };
   }, [tasks, today]);

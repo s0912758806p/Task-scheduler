@@ -178,6 +178,24 @@ export const en: Messages = {
     undoGone: 'Cannot undo: the task no longer exists',
     redoGone: 'Cannot redo: the task no longer exists',
   },
+  commands: {
+    created: (title: string) => `Create “${title}”`,
+    moved: (title: string) => `Move “${title}”`,
+    edited: (title: string) => `Edit “${title}”`,
+    deleted: (title: string) => `Delete “${title}”`,
+    movedMany: (n: number) => `Move ${n} ${n === 1 ? 'task' : 'tasks'}`,
+    deletedMany: (n: number) => `Delete ${n} ${n === 1 ? 'task' : 'tasks'}`,
+    waiting: (title: string, n: number) =>
+      `“${title}” is waiting for ${n} prerequisite ${n === 1 ? 'task' : 'tasks'} to finish`,
+    completedToast: (title: string) => `Completed “${title}”`,
+    movedToToast: (column: string, title: string) => `Moved to ${column}: “${title}”`,
+    deletedToast: (title: string) => `Deleted “${title}”`,
+    movedManyToast: (n: number) => `Moved ${n} ${n === 1 ? 'task' : 'tasks'}`,
+    movedManySkippedToast: (n: number, skipped: number) =>
+      `Moved ${n} ${n === 1 ? 'task' : 'tasks'}, skipped ${skipped} waiting on prerequisites`,
+    nothingToMove: 'No tasks needed to move',
+    deletedManyToast: (n: number) => `Deleted ${n} ${n === 1 ? 'task' : 'tasks'}`,
+  },
   login: {
     metaTitle: 'Sign in',
     lead: 'Sign in and your boards sync across all your devices.',

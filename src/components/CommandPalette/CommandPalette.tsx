@@ -98,15 +98,15 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
     const sorted = [...tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const matched = needle
       ? sorted
-          .filter((t) => t.title.toLowerCase().includes(needle) || t.tags.some((g) => g.toLowerCase().includes(needle)))
+          .filter((task) => task.title.toLowerCase().includes(needle) || task.tags.some((g) => g.toLowerCase().includes(needle)))
           .slice(0, MAX_RESULTS)
       : sorted.slice(0, RECENT);
-    const taskItems: Item[] = matched.map((t) => ({
-      id: `task-${t.id}`,
+    const taskItems: Item[] = matched.map((task) => ({
+      id: `task-${task.id}`,
       group: 'task',
-      label: t.title,
-      meta: `${boardName.get(t.boardId) ?? ''} · ${STATUS_LABEL[t.status]}`,
-      run: () => go(`/b/${t.boardId}?task=${t.id}`),
+      label: task.title,
+      meta: `${boardName.get(task.boardId) ?? ''} · ${STATUS_LABEL[task.status]}`,
+      run: () => go(`/b/${task.boardId}?task=${task.id}`),
     }));
 
     const actions: Item[] = [

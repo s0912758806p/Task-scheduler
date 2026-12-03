@@ -8,16 +8,20 @@
 //   status or position (a move) is undone with `position: null` + `insertAfterId` = the task that
 //   preceded it before the move (null → top), so the server renumbers and the order comes back
 //   even if numeric positions went stale. Leaving todo while blocked is refused up front with a
-//   toast. Toasts: → done 「已完成「…」」; other status changes 「已移到<欄>：「…」」. Title and
-//   description callers debounce 600 ms themselves.
+//   toast. Toasts: → done `commands.completedToast` (zh 「已完成「…」」); other status changes
+//   `commands.movedToToast(column, title)` (zh 「已移到<欄>：「…」」, column = STATUS_LABEL for now).
+//   Title and description callers debounce 600 ms themselves.
 // - move(task, status, position, insertAfterId): update() with the drop target (`position` null →
 //   the server renumbers and inserts after `insertAfterId`).
-// - remove(task): soft delete; undo = PATCH deletedAt: null; toast 「已刪除「…」」.
+// - remove(task): soft delete; undo = PATCH deletedAt: null; toast `commands.deletedToast` (zh 「已刪除「…」」).
 // - batchMove(ids, status) / batchRemove(ids): one batch request; undo covers only the `updated`
 //   ids (a batch move is undone task by task in old column order with insertAfterId; a batch delete
-//   with a batch restore). Toast 「已移動 N 筆」 (+「，M 筆因等待前置任務而略過」) / 「已刪除 N 筆」, where N
+//   with a batch restore). Toast `movedManyToast(N)` (or `movedManySkippedToast(N, M)`; zh 「已移動 N 筆」 / 「，M 筆因等待前置任務而略過」) /
+//   `deletedManyToast(N)` (zh 「已刪除 N 筆」), where N
 //   counts only tasks whose status actually changed (the server also lists tasks that were already
-//   in the target status as updated); nothing moved and nothing skipped → 「沒有需要移動的任務」.
+//   in the target status as updated); nothing moved and nothing skipped → `nothingToMove`.
+//   All command texts (undo labels and toasts) come from the dictionary section `commands` in the
+//   current locale (useT); STATUS_LABEL and loadSamples' texts are still zh-only (Task 8).
 // - loadSamples(boardId): creates SAMPLE_TASKS (dates relative to today, dependsOn mapped by title to
 //   the newly created ids; a prerequisite is always created before its dependents). They go AFTER the
 //   board's existing tasks: each column continues from its current max position. One undo command:
@@ -38,6 +42,7 @@ import {
   type CreateTaskArg,
   type TaskPatch,
 } from './api';
+import { useT } from './i18n';
 import { useAppStore } from './store';
 import { useUndo } from './undo';
 
@@ -63,6 +68,7 @@ function prevInColumn(task: Task, list: Task[]): string | null {
 
 export function useTaskCommands() {
   const store = useAppStore();
+  const msg = useT().commands;
   const [createTask] = useCreateTaskMutation();
   const [updateTask] = useUpdateTaskMutation();
   const [deleteTask] = useDeleteTaskMutation();
@@ -86,7 +92,7 @@ export function useTaskCommands() {
       const id = input.id ?? crypto.randomUUID();
       try {
         const task = await createTask({ ...input, id }).unwrap();
-        push({ label: `新增「${task.title}」`, undo: () => softDelete(id), redo: () => restore(task) });
+        push({ label: msg.created(task.title), undo: () => softDelete(id), redo: () => restore(task) });
         return task;
       } catch {
         return null;
@@ -101,7 +107,7 @@ export function useTaskCommands() {
       if (statusChange && task.status === 'todo') {
         const blockers = openBlockers({ ...task, dependsOn: patch.dependsOn ?? task.dependsOn }, indexById(list));
         if (blockers.length > 0) {
-          showToast(`「${task.title}」還在等待 ${blockers.length} 個前置任務完成`);
+          showToast(msg.waiting(task.title, blockers.length));
           return null;
         }
       }
@@ -145,7 +151,7 @@ export function useTaskCommands() {
       }
 
       push({
-        label: label ?? (moving ? `移動「${task.title}」` : `編輯「${task.title}」`),
+        label: label ?? (moving ? msg.moved(task.title) : msg.edited(task.title)),
         undo: async () => {
           await updateTask({ id: task.id, patch: inverse }).unwrap();
         },
@@ -156,8 +162,8 @@ export function useTaskCommands() {
       if (statusChange) {
         showToast(
           patch.status === 'done'
-            ? `已完成「${saved.title}」`
-            : `已移到${STATUS_LABEL[patch.status!]}：「${saved.title}」`,
+            ? msg.completedToast(saved.title)
+            : msg.movedToToast(STATUS_LABEL[patch.status!], saved.title),
           true,
         );
       }
@@ -182,8 +188,8 @@ export function useTaskCommands() {
       } catch {
         return false;
       }
-      push({ label: `刪除「${task.title}」`, undo: () => restore(task), redo: () => softDelete(task.id) });
-      showToast(`已刪除「${task.title}」`, true);
+      push({ label: msg.deleted(task.title), undo: () => restore(task), redo: () => softDelete(task.id) });
+      showToast(msg.deletedToast(task.title), true);
       return true;
     }
 
@@ -206,7 +212,7 @@ export function useTaskCommands() {
         .sort((a, b) => a.status.localeCompare(b.status) || a.position - b.position);
       if (moved.length > 0) {
         push({
-          label: `移動 ${moved.length} 筆任務`,
+          label: msg.movedMany(moved.length),
           undo: async () => {
             for (const t of moved) {
               await updateTask({
@@ -223,10 +229,10 @@ export function useTaskCommands() {
       const blocked = result.skipped.filter((s) => s.reason === 'TASK_BLOCKED').length;
       showToast(
         blocked > 0
-          ? `已移動 ${moved.length} 筆，${blocked} 筆因等待前置任務而略過`
+          ? msg.movedManySkippedToast(moved.length, blocked)
           : moved.length > 0
-            ? `已移動 ${moved.length} 筆`
-            : '沒有需要移動的任務',
+            ? msg.movedManyToast(moved.length)
+            : msg.nothingToMove,
         moved.length > 0,
       );
       return result;
@@ -242,12 +248,12 @@ export function useTaskCommands() {
       const removed = result.updated;
       if (removed.length > 0) {
         push({
-          label: `刪除 ${removed.length} 筆任務`,
+          label: msg.deletedMany(removed.length),
           undo: () => batch(removed, 'restore'),
           redo: () => batch(removed, 'delete'),
         });
       }
-      showToast(`已刪除 ${removed.length} 筆`, removed.length > 0);
+      showToast(msg.deletedManyToast(removed.length), removed.length > 0);
       return result;
     }
 
@@ -312,5 +318,5 @@ export function useTaskCommands() {
     }
 
     return { create, update, move, remove, batchMove, batchRemove, loadSamples };
-  }, [store, createTask, updateTask, deleteTask, batchTasks, push, showToast]);
+  }, [store, msg, createTask, updateTask, deleteTask, batchTasks, push, showToast]);
 }
