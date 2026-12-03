@@ -16,10 +16,12 @@ import type { Board, Task } from "@/lib/types";
 import { stubBrowserApis } from "../helpers/dom";
 import { installFetch, jsonResponse, route } from "../helpers/fetch";
 import { BOARD_ID, sampleTasksAsTasks, TODAY } from "../fixtures/tasks";
+import { SAMPLE_TASKS } from "@/lib/sampleTasks";
 
 const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push, replace, refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(""),
   usePathname: () => "/focus",
 }));
@@ -50,6 +52,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 23, 12, 0, 0)); // 2026-11-23 (Monday), noon
   stubBrowserApis();
   push.mockReset();
+  replace.mockReset();
+  window.history.replaceState(null, "", "/focus");
   tasks = sampleTasksAsTasks(TODAY);
   sent = [];
   failTasks = false;
@@ -196,5 +200,39 @@ describe("FocusView", () => {
     expect(
       await screen.findByText("無法載入資料，請重新整理頁面再試一次。"),
     ).toBeTruthy();
+  });
+});
+
+describe("FocusView with no tasks", () => {
+  const posts = () => sent.filter((x) => x.route === "POST /api/tasks");
+
+  it("shows the 從這裡開始 guide; 載入範例任務 fills the first board, 前往看板 links to it", async () => {
+    tasks = [];
+    renderFocus();
+    expect(await screen.findByRole("heading", { level: 1, name: "從這裡開始" })).toBeTruthy();
+    const guide = screen.getByRole("region", { name: "開始使用" });
+    expect(within(guide).getByRole("link", { name: "前往看板" }).getAttribute("href")).toBe(
+      `/b/${BOARD_ID}`,
+    );
+    fireEvent.click(within(guide).getByRole("button", { name: "載入範例任務" }));
+    await waitFor(() => expect(posts()).toHaveLength(SAMPLE_TASKS.length));
+    expect(posts().every((x) => (x.body as { boardId: string }).boardId === BOARD_ID)).toBe(true);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("?welcome=guest loads the samples once by itself, then drops the parameter", async () => {
+    tasks = [];
+    window.history.replaceState(null, "", "/focus?welcome=guest");
+    renderFocus();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/focus", { scroll: false }));
+    expect(posts()).toHaveLength(SAMPLE_TASKS.length);
+  });
+
+  it("?welcome=guest with existing tasks loads nothing and only drops the parameter", async () => {
+    window.history.replaceState(null, "", "/focus?welcome=guest&task=abc");
+    renderFocus();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/focus?task=abc", { scroll: false }));
+    expect(posts()).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "開始使用" })).toBeNull();
   });
 });

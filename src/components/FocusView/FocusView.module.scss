@@ -1,5 +1,5 @@
 // 今日焦點 layout: header, then groups (left) + summary column (right, stacks below ~860px).
-// Rows are 44px tall on touch widths. Colors are tokens only.
+// Rows are 44px tall on touch widths. Colors are tokens only. Also the no-tasks 「從這裡開始」 guide.
 .page {
   display: flex;
   flex-direction: column;
@@ -252,6 +252,11 @@
   font-weight: 600;
   cursor: pointer;
 
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
   @media (max-width: 767px) {
     min-height: 44px;
   }
@@ -336,4 +341,48 @@
 
 .skeletonBlock {
   height: 120px;
+}
+
+.guide {
+  max-width: 560px;
+  padding: 20px;
+  gap: 10px;
+}
+
+.guideTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.guideText {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.guideActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+
+  @media (max-width: 767px) {
+    min-height: 44px;
+  }
 }

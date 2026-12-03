@@ -7,6 +7,7 @@ import { buildAuthOptions, getEnabledSocialProviders, normalizeUserName } from '
 import type { DB } from '@/server/db';
 import { boards, rateLimit, user as userTable } from '@/server/db/schema';
 import { ensureDefaultBoard } from '@/server/services/boards';
+import { GUEST_TTL_MS, purgeExpiredGuests } from '@/server/services/guests';
 import { safeNextPath } from '@/lib/nextPath';
 import { closeTestDb, createTestDb, seedUser } from './helpers/db';
 
@@ -47,6 +48,7 @@ describe('buildAuthOptions', () => {
     expect(rl).toMatchObject({ enabled: true, storage: 'database', window: 60, max: 100 });
     expect(rl?.customRules?.['/sign-in/email']).toEqual({ window: 60, max: 5 });
     expect(rl?.customRules?.['/sign-up/email']).toEqual({ window: 60, max: 3 });
+    expect(rl?.customRules?.['/sign-in/anonymous']).toEqual({ window: 60, max: 3 });
     expect(buildAuthOptions({ ...baseEnv, NODE_ENV: 'test' }, db).rateLimit?.enabled).toBe(false);
   });
 
@@ -82,6 +84,81 @@ describe('buildAuthOptions', () => {
 
     const rows = await db.select().from(boards).where(eq(boards.userId, user.id));
     expect(rows.map((b) => [b.name, b.position])).toEqual([['我的看板', 1024]]);
+  });
+});
+
+describe('one-click trial (anonymous plugin)', () => {
+  const HOUR = 60 * 60 * 1000;
+  // buildAuthOptions returns the widened BetterAuthOptions, so the plugin's endpoint is typed here.
+  type GuestUser = { id: string };
+  type GuestApi = {
+    signInAnonymous(): Promise<{ user: GuestUser }>;
+    signInAnonymous(o: { returnHeaders: true }): Promise<{ headers: Headers; response: { user: GuestUser } }>;
+  };
+  const auth = () => {
+    const a = betterAuth(buildAuthOptions({ ...baseEnv, NODE_ENV: 'test' }, db));
+    return { api: a.api as unknown as GuestApi & typeof a.api };
+  };
+
+  /** A user row created `ageMs` ago. */
+  async function userAged(ageMs: number, isAnonymous: boolean): Promise<string> {
+    const id = randomUUID();
+    await db.insert(userTable).values({
+      id,
+      name: '訪客',
+      email: `${id}@guest.invalid`,
+      isAnonymous,
+      createdAt: new Date(Date.now() - ageMs),
+    });
+    return id;
+  }
+  const exists = async (id: string) =>
+    (await db.select({ id: userTable.id }).from(userTable).where(eq(userTable.id, id))).length === 1;
+
+  it('creates a guest named 訪客 with a placeholder email and 我的看板', async () => {
+    const { user } = await auth().api.signInAnonymous();
+    const [row] = await db.select().from(userTable).where(eq(userTable.id, user.id));
+    expect(row).toMatchObject({ name: '訪客', isAnonymous: true });
+    expect(row.email.endsWith('@guest.invalid')).toBe(true);
+    const owned = await db.select().from(boards).where(eq(boards.userId, user.id));
+    expect(owned.map((b) => b.name)).toEqual(['我的看板']);
+  });
+
+  it('a new guest deletes guests older than 24 h (with their boards), keeps younger guests and real users', async () => {
+    const expired = await userAged(GUEST_TTL_MS + HOUR, true);
+    await ensureDefaultBoard(db, expired);
+    const young = await userAged(GUEST_TTL_MS - HOUR, true);
+    const oldRealUser = await userAged(30 * 24 * HOUR, false);
+
+    await auth().api.signInAnonymous();
+
+    expect(await exists(expired)).toBe(false);
+    expect(await db.select().from(boards).where(eq(boards.userId, expired))).toEqual([]);
+    expect(await exists(young)).toBe(true);
+    expect(await exists(oldRealUser)).toBe(true);
+  });
+
+  it('purgeExpiredGuests uses the given clock and returns how many it deleted', async () => {
+    const id = await userAged(0, true);
+    // Other tests' guests share this database, so only this user's fate is asserted exactly.
+    await purgeExpiredGuests(db, Date.now() + GUEST_TTL_MS - HOUR);
+    expect(await exists(id)).toBe(true);
+    expect(await purgeExpiredGuests(db, Date.now() + GUEST_TTL_MS + HOUR)).toBeGreaterThanOrEqual(1);
+    expect(await exists(id)).toBe(false);
+  });
+
+  it('signing up for real from a guest session deletes the guest account', async () => {
+    const a = auth();
+    const guest = await a.api.signInAnonymous({ returnHeaders: true });
+    const cookie = (guest.headers.get('set-cookie') ?? '')
+      .split(/,(?=\s*[\w.-]+=)/)
+      .map((c: string) => c.split(';')[0].trim())
+      .join('; ');
+    await a.api.signUpEmail({
+      body: { name: '正式', email: `${randomUUID()}@example.test`, password: 'correct-horse-battery' },
+      headers: new Headers({ cookie }),
+    });
+    expect(await exists(guest.response.user.id)).toBe(false);
   });
 });
 
