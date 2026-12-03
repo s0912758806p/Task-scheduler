@@ -8,6 +8,7 @@ import { ThemeProvider } from '@/client/theme';
 import type { Notifications } from '@/client/useNotifications';
 import { createToaster, UndoProvider } from '@/client/undo';
 import { Sidebar } from '@/components/Sidebar/Sidebar';
+import type { SidebarUser } from '@/components/Sidebar/UserMenu';
 import { addDays, todayISO } from '@/lib/dates';
 import type { Board, Task } from '@/lib/types';
 import { stubBrowserApis } from '../helpers/dom';
@@ -22,7 +23,11 @@ vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
 }));
-vi.mock('@/client/authClient', () => ({ signOut: vi.fn() }));
+const signOut = vi.fn(async () => ({ error: null }));
+const deleteAnonymousUser = vi.fn(async () => ({ error: null }));
+vi.mock('@/client/authClient', () => ({ signOut: () => signOut(), deleteAnonymousUser: () => deleteAnonymousUser() }));
+const hardNavigate = vi.fn();
+vi.mock('@/client/navigate', () => ({ hardNavigate: (url: string) => hardNavigate(url) }));
 
 const boards: Board[] = [
   { id: MAIN, name: '我的看板', position: 1024, createdAt: '2026-11-01T00:00:00.000Z', openCount: 0 },
@@ -96,14 +101,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderSidebar(reminders: Notifications = { permission: 'default', enable: vi.fn() }) {
+function renderSidebar(
+  reminders: Notifications = { permission: 'default', enable: vi.fn() },
+  user: SidebarUser = { name: '王小明', email: 'ming@example.com', image: null },
+) {
   const toaster = createToaster();
   const store = makeStore({ toast: toaster.show });
   render(
     <ThemeProvider initial="light">
       <Provider store={store}>
         <UndoProvider toaster={toaster}>
-          <Sidebar user={{ name: '王小明', email: 'ming@example.com', image: null }} reminders={reminders} />
+          <Sidebar user={user} reminders={reminders} />
         </UndoProvider>
       </Provider>
     </ThemeProvider>,
@@ -201,6 +209,21 @@ describe('Sidebar', () => {
     const email = await screen.findByText('ming@example.com');
     expect(email.closest('[aria-disabled="true"], .ant-dropdown-menu-item-disabled')).toBeNull();
     expect(screen.getByRole('menuitem', { name: /登出/ })).toBeTruthy();
+  });
+
+  it('a trial account shows 試用帳號 instead of its placeholder email; 結束試用 deletes it', async () => {
+    signOut.mockClear();
+    deleteAnonymousUser.mockClear();
+    hardNavigate.mockClear();
+    renderSidebar(undefined, { name: '訪客', email: 'x@guest.invalid', image: null, isAnonymous: true });
+    fireEvent.click(await screen.findByRole('button', { name: /訪客/ }));
+
+    expect(await screen.findByText('試用帳號 · 24 小時後刪除')).toBeTruthy();
+    expect(screen.queryByText('x@guest.invalid')).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: /結束試用/ }));
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/login'));
+    expect(deleteAnonymousUser).toHaveBeenCalledTimes(1);
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it('匯入／匯出 opens the DataMenu on a board and is disabled on /focus', async () => {

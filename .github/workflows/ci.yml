@@ -1,0 +1,36 @@
+# Continuous integration: typecheck, lint, unit/API tests (Vitest + in-memory PGlite, no real
+# database) and a production build, on every pull request and every push to release / main.
+# Read-only token; no secrets are used. The daily uptime commit is pushed with GITHUB_TOKEN, which
+# GitHub never lets trigger other workflows, so it does not start a CI run.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [release, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

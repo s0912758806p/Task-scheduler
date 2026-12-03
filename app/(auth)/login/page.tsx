@@ -6,20 +6,21 @@
 // /login?error=1&error=<code> (Better Auth appends its code to our errorCallbackURL), so `error`
 // may be a string or an array: 'account_not_linked' gets its own message, anything else the generic one.
 // A visitor who is already signed in is redirected server-side to that safe `next` (/focus when it
-// is missing, unsafe, or /login itself) instead of seeing the form.
+// is missing, unsafe, or /login itself) instead of seeing the form. `?tab=signup` opens the 註冊 tab
+// (the guest banner's 「註冊正式帳號」 lands here).
 import { redirect } from 'next/navigation';
 import { DEFAULT_NEXT_PATH, safeNextPath } from '@/lib/nextPath';
 import { getEnabledSocialProviders, getSessionUser } from '@/server/auth';
 import LoginForm from './LoginForm';
 
-export const metadata = { title: '登入 · 任務排程器' };
+export const metadata = { title: '登入' };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[]; error?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; error?: string | string[]; tab?: string | string[] }>;
 }) {
-  const { next, error } = await searchParams;
+  const { next, error, tab } = await searchParams;
   const callbackURL = safeNextPath(typeof next === 'string' ? next : null);
   if (await getSessionUser()) {
     const isLogin = new URL(callbackURL, 'http://n').pathname === '/login';
@@ -32,6 +33,7 @@ export default async function LoginPage({
       callbackURL={callbackURL}
       providers={getEnabledSocialProviders(process.env)}
       authError={authError}
+      initialMode={tab === 'signup' ? 'signUp' : 'signIn'}
     />
   );
 }

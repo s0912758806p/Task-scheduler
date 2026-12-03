@@ -4,7 +4,8 @@
 // the sidebar becomes an AntD Drawer opened from the top bar's hamburger (uiSlice.sidebarOpen) and
 // closed on navigation. The generic mobile bar (hamburger only) is for non-board pages; /b/* pages
 // render their own 「☰ 看板名稱▾ 🔍」 bar in TopBar. Mounts the ⌘K CommandPalette, the 快捷鍵 dialog, the 匯入／匯出 DataMenu, the legacy-data
-// banner (above <main>, so /focus and board pages show it once) and useShortcuts (the one
+// banner and, for a one-click trial account (user.isAnonymous), the GuestBanner (both above
+// <main>, so /focus and board pages show them once) and useShortcuts (the one
 // global keydown listener). useNotifications runs once here; its result goes to both Sidebars and the palette.
 // Also starts loading boards and tasks for every page.
 import { Drawer } from 'antd';
@@ -15,6 +16,7 @@ import { setDataMenuOpen, setShortcutsOpen, setSidebarOpen } from '@/client/uiSl
 import { useUndo } from '@/client/undo';
 import { useNotifications } from '@/client/useNotifications';
 import { useShortcuts } from '@/client/useShortcuts';
+import { GuestBanner } from '@/components/GuestBanner/GuestBanner';
 import { CommandPalette } from '@/components/CommandPalette/CommandPalette';
 import { DataMenu } from '@/components/DataMenu/DataMenu';
 import { IconMenu } from '@/components/icons';
@@ -73,6 +75,7 @@ export function AppShell({ user, children }: { user: SidebarUser; children: Reac
             </button>
           </header>
         )}
+        {user.isAnonymous && <GuestBanner />}
         <LegacyImportBanner />
         <main className={styles.main}>{children}</main>
       </div>

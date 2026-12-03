@@ -13,8 +13,15 @@
 // - Right column: 建議先處理 (pickSuggestion, button 「打開任務」), 看板進度 (done / total per board,
 //   non-deleted tasks), and 「過去 7 天完成」 (completedWithin).
 // - Loading → skeleton; a failed first load → 「無法載入資料，請重新整理頁面再試一次。」 (as BoardView).
+// - No tasks at all (spec 2026-12-03-showcase-batch1-design §2) → instead of the groups, a 「從這裡開始」
+//   guide explaining the page, with 「載入範例任務」 (loadSamples on the first board) and 「前往看板」.
+// - `?welcome=guest` (where the login page's 「不註冊，直接試用」 lands): once data has loaded, if
+//   there are no tasks the sample tasks are loaded into the first board automatically (dates from
+//   the browser's time zone, as the button does); either way the parameter is then removed from the
+//   URL (router.replace), so a reload does not load them again.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGetBoardsQuery, useGetTasksQuery } from "@/client/api";
 import { useTaskCommands } from "@/client/commands";
 import { useToday } from "@/client/useToday";
@@ -45,6 +52,33 @@ export function FocusView() {
   const today = useToday();
   const tasks = tasksQuery.data;
   const boards = boardsQuery.data;
+  const [seeding, setSeeding] = useState(false);
+  const welcomeHandled = useRef(false);
+
+  async function loadSamples(boardId: string) {
+    setSeeding(true);
+    try {
+      await cmds.loadSamples(boardId);
+    } finally {
+      setSeeding(false);
+    }
+  }
+
+  // One-click trial: fill the empty account with the sample tasks once, then drop ?welcome=guest.
+  useEffect(() => {
+    if (welcomeHandled.current || !tasks || !boards) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("welcome") !== "guest") return;
+    welcomeHandled.current = true;
+    url.searchParams.delete("welcome");
+    const clean = url.pathname + url.search;
+    const seed = async () => {
+      if (tasks.length === 0 && boards.length > 0) await loadSamples(boards[0].id);
+      router.replace(clean, { scroll: false });
+    };
+    void seed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the data first arrives
+  }, [tasks, boards]);
 
   const view = useMemo(() => {
     if (!tasks || !boards) return null;
@@ -92,6 +126,40 @@ export function FocusView() {
     progress,
     doneWeek,
   } = view;
+  if (tasks && boards && tasks.length === 0) {
+    const first = boards[0];
+    return (
+      <div className={styles.page}>
+        <header className={styles.header}>
+          <p className={styles.date}>{dateLine(today)}</p>
+          <h1 className={styles.heading}>從這裡開始</h1>
+        </header>
+        <section className={`${styles.card} ${styles.guide}`} aria-label="開始使用">
+          <h2 className={styles.guideTitle}>你還沒有任何任務</h2>
+          <p className={styles.guideText}>
+            {"今日焦點會把所有看板裡已逾期、今天到期、接下來 7 天到期，以及還在等前置任務的事情集中在這一頁。" +
+              "先載入一組範例任務看看，或到看板新增你自己的任務。"}
+          </p>
+          <div className={styles.guideActions}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={seeding || !first}
+              onClick={() => first && void loadSamples(first.id)}
+            >
+              {seeding ? "正在載入範例…" : "載入範例任務"}
+            </button>
+            {first && (
+              <Link className={styles.secondary} href={`/b/${first.id}`}>
+                前往看板
+              </Link>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   const open = (task: Task) =>
     router.push(`?task=${task.id}`, { scroll: false });
   const complete = (task: Task) => void cmds.update(task, { status: "done" });
