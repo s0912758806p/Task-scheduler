@@ -1,7 +1,7 @@
 // Helpers for App Router API handlers.
 // - json(): JSON Response with a status (default 200).
 // - route(): wraps a handler so thrown errors become the spec §7 error body:
-//   ApiError → its status/code/message/details; ZodError → 400 VALIDATION_ERROR with the zod
+//   ApiError → its status/code/message/details (plus its headers, e.g. Retry-After); ZodError → 400 VALIDATION_ERROR with the zod
 //   issues as details; anything else → 500 INTERNAL_ERROR (logged with console.error, the
 //   original message is never sent to the client).
 // - readJson(): reads a request body as JSON, streaming so an oversized body is rejected with
@@ -17,8 +17,12 @@ export function json<T>(data: T, status = 200): Response {
   return Response.json(data, { status });
 }
 
-function errorResponse(status: number, error: ApiErrorBody['error']): Response {
-  return json<ApiErrorBody>({ error }, status);
+function errorResponse(
+  status: number,
+  error: ApiErrorBody['error'],
+  headers?: Record<string, string>,
+): Response {
+  return Response.json({ error } satisfies ApiErrorBody, { status, headers });
 }
 
 export function route<A extends unknown[]>(
@@ -33,7 +37,7 @@ export function route<A extends unknown[]>(
           code: err.code,
           message: err.message,
           ...(err.details !== undefined && { details: err.details }),
-        });
+        }, err.headers);
       }
       if (err instanceof ZodError) {
         return errorResponse(400, {

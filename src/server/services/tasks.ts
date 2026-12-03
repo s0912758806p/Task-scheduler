@@ -3,7 +3,8 @@
 // ApiError 404 NOT_FOUND, never 403.
 // - toApiTask: DB row → API Task (`in_progress` ↔ `in-progress`, timestamps as ISO strings).
 // - listTasks: the user's non-deleted tasks, optionally one board (`?boardId=` not owned → 404).
-// - createTask: no position → top of its column; client id already taken → 409 DUPLICATE_ID;
+// - createTask: checks the per-user task quota (services/quota.ts, 409 TASK_LIMIT_REACHED); no
+//   position → top of its column; client id already taken → 409 DUPLICATE_ID;
 //   created as done → completedAt = now.
 // - updateTask: any field subset. Status entering done sets completedAt, leaving done clears it.
 //   Status change without position → top of the target column. `position: null` → renumber the
@@ -43,6 +44,7 @@ import type { DB } from '@/server/db';
 import { boards, tasks } from '@/server/db/schema';
 import { ApiError } from '@/server/errors';
 import { assertBoardOwned, isUuid } from '@/server/services/boards';
+import { assertTaskQuota } from '@/server/services/quota';
 
 type Row = typeof tasks.$inferSelect;
 type DbStatus = Row['status'];
@@ -210,6 +212,7 @@ export async function createTask(db: DB, userId: string, input: TaskCreateInput)
   return db.transaction(async (tx) => {
     await assertBoardOwned(tx, userId, input.boardId);
     await lockBoard(tx, input.boardId);
+    await assertTaskQuota(tx, userId, 1);
     const duplicate = () => new ApiError(409, 'DUPLICATE_ID', '這個任務 id 已經存在');
     if (input.id !== undefined) {
       const [taken] = await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, input.id));

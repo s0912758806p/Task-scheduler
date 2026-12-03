@@ -165,3 +165,25 @@ describe('normalizeLocalStorage', () => {
     expect(r.tasksByBoard.default.tasks).toEqual([]);
   });
 });
+
+describe('import size guards', () => {
+  it('keeps at most 50 dependsOn per row, with a warning', () => {
+    const deps = Array.from({ length: 60 }, (_, i) => `d${i}`);
+    const r = normalizeImportFile([{ id: 'a', title: 'A', status: 'todo', priority: 2, dependsOn: deps }], 'Asia/Taipei');
+    expect(r.tasks[0].dependsOnSourceIds).toHaveLength(50);
+    expect(r.warnings).toContain('第 1 筆：前置任務超過 50 個，多出的已略過');
+  });
+
+  it('rejects more than 100 legacy boards with 413 TOO_MANY_BOARDS', () => {
+    const boards = { boards: Array.from({ length: 101 }, (_, i) => ({ id: `b${i}`, name: `B${i}` })) };
+    expect(() => normalizeLocalStorage({ boards, tasks: [] }, 'Asia/Taipei')).toThrowError(
+      expect.objectContaining({ status: 413, code: 'TOO_MANY_BOARDS' }),
+    );
+  });
+
+  it('still de-duplicates legacy boards by id', () => {
+    const boards = { boards: [{ id: 'x', name: 'X' }, { id: 'x', name: 'X2' }, { id: 'y', name: 'Y' }] };
+    const r = normalizeLocalStorage({ boards, tasks: [] }, 'Asia/Taipei');
+    expect(r.boards.map((b) => b.sourceId)).toEqual(['x', 'y']);
+  });
+});
