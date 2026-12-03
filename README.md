@@ -154,6 +154,9 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 - **匯入的成本上限。** 每筆任務最多 50 個前置任務（API 與匯入都適用，匯入多的會略過並警告）；循環檢查對整個檔案只做一次線性掃描；舊版 localStorage 匯入最多 100 個看板，超過回 413 `TOO_MANY_BOARDS`。
 - **GitHub Actions。** workflow 裡的 commit 訊息、作者名稱、分支名稱等外部可控的值一律經 `env:` 傳入 shell，不直接展開在 `run:` 指令裡；機器人帳號以完全相符比對。
 - **輸入檢查。** API 請求一律經過 zod 驗證並限制長度與數量；登入後的跳轉只接受站內路徑。email／密碼註冊與修改個人資料（含 Better Auth 內建的 `/api/auth/update-user`）時，名稱去頭尾空白後須為 1–60 字、email 最多 254 字元（僅 email／密碼註冊）、頭像只接受 `https://` 開頭且最多 2048 字元的網址（email／密碼註冊不收頭像）。GitHub／Google 建立的帳號名稱一樣截到 60 字，email 與頭像照 provider 提供的值儲存。
+- **安全標頭。** 所有回應都帶 `Content-Security-Policy`（`frame-ancestors 'none'`、`base-uri 'self'`、`form-action 'self'`、`object-src 'none'`）、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin` 與關閉相機／麥克風／定位等的 `Permissions-Policy`，不送 `X-Powered-By`（`next.config.ts`）。CSP 沒有限制 script／style 來源，因為 Next 的內嵌腳本和 Ant Design 的執行期樣式需要逐次請求的 nonce。
+- **跨站請求防護。** 自家 API 的 POST／PATCH／DELETE 若來自其他網站（`Sec-Fetch-Site` 不是 same-origin，或 `Origin` 與網站主機不同）一律回 403 `CROSS_ORIGIN`；請求內容必須是 `Content-Type: application/json`，否則回 415。這兩項加上 `SameSite=Lax` cookie，即使日後改用自訂網域也擋得住跨站偽造請求。
+- **日誌不記使用者資料。** 伺服器錯誤只記錯誤類型、SQL 本身與呼叫堆疊，不記查詢參數（任務標題等）。
 - **預覽部署受保護。** Vercel 的 Preview 網址開啟部署保護，只有專案成員能看；Preview 與 Production 使用不同的資料庫。
 
 ### 本機開發

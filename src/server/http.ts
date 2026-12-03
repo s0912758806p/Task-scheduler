@@ -4,9 +4,15 @@
 //   ApiError → its status/code/message/details (plus its headers, e.g. Retry-After); ZodError → 400 VALIDATION_ERROR with the zod
 //   issues as details; anything else → 500 INTERNAL_ERROR (logged with console.error, the
 //   original message is never sent to the client).
+//   Before the handler runs, a state-changing request (anything but GET / HEAD / OPTIONS) from a
+//   browser on another origin is refused with 403 CROSS_ORIGIN: `Sec-Fetch-Site` other than
+//   same-origin / none, or an `Origin` whose host differs from the request's host. Requests
+//   carrying neither header (curl, server-to-server) pass — they cannot ride a victim's cookie.
+//   500s are logged without the error's query parameters (see logError).
 // - readJson(): reads a request body as JSON, streaming so an oversized body is rejected with
-//   413 PAYLOAD_TOO_LARGE once it passes maxBytes (UTF-8 bytes); empty or invalid JSON → 400
-//   INVALID_JSON.
+//   413 PAYLOAD_TOO_LARGE once it passes maxBytes (UTF-8 bytes). A Content-Type other than
+//   application/json (or *+json) → 415 UNSUPPORTED_MEDIA_TYPE, so a cross-site HTML form or a
+//   no-preflight text/plain fetch cannot submit JSON. Empty or invalid JSON → 400 INVALID_JSON.
 import { ZodError } from 'zod';
 import { ApiError, type ApiErrorBody } from './errors';
 
@@ -25,11 +31,50 @@ function errorResponse(
   return Response.json({ error } satisfies ApiErrorBody, { status, headers });
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** Throws 403 CROSS_ORIGIN for a state-changing browser request that did not come from this site. */
+export function assertSameOrigin(req: Request): void {
+  if (SAFE_METHODS.has(req.method.toUpperCase())) return;
+  const crossOrigin = () => new ApiError(403, 'CROSS_ORIGIN', '不接受來自其他網站的請求');
+  const site = req.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin' && site !== 'none') throw crossOrigin();
+  const origin = req.headers.get('origin');
+  if (origin === null) return;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    throw crossOrigin(); // includes the literal "null" origin of sandboxed frames / file: pages
+  }
+  const hosts = [new URL(req.url).host, req.headers.get('x-forwarded-host'), req.headers.get('host')];
+  if (!hosts.includes(originHost)) throw crossOrigin();
+}
+
+/**
+ * Logs an unexpected error without the bound query parameters drivers put in the message
+ * (Drizzle: "Failed query: …\nparams: …"), which may contain task titles or other user data.
+ */
+export function logError(err: unknown): void {
+  if (!(err instanceof Error)) {
+    console.error('Unexpected non-Error thrown:', typeof err);
+    return;
+  }
+  const strip = (m: string) => m.split('\nparams:')[0];
+  const cause = err.cause as { code?: unknown; message?: unknown } | undefined;
+  console.error(`${err.name}: ${strip(err.message)}`, {
+    ...(cause?.code !== undefined && { causeCode: String(cause.code) }),
+    ...(typeof cause?.message === 'string' && { cause: strip(cause.message) }),
+    stack: err.stack?.split('\n').filter((l) => l.startsWith('    at ')).slice(0, 5).join('\n'),
+  });
+}
+
 export function route<A extends unknown[]>(
   fn: (...args: A) => Promise<Response>,
 ): (...args: A) => Promise<Response> {
   return async (...args: A) => {
     try {
+      if (args[0] instanceof Request) assertSameOrigin(args[0]);
       return await fn(...args);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -46,7 +91,7 @@ export function route<A extends unknown[]>(
           details: err.issues,
         });
       }
-      console.error(err);
+      logError(err);
       return errorResponse(500, { code: 'INTERNAL_ERROR', message: '伺服器發生錯誤，請稍後再試' });
     }
   };
@@ -81,6 +126,10 @@ export async function readJson(
   req: Request,
   maxBytes: number = DEFAULT_MAX_BODY_BYTES,
 ): Promise<unknown> {
+  const type = (req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json' && !/^application\/[a-z0-9.+-]+\+json$/.test(type)) {
+    throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', '請求內容必須是 JSON（Content-Type: application/json）');
+  }
   const text = await readText(req, maxBytes);
   try {
     return JSON.parse(text) as unknown;
