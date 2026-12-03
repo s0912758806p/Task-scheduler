@@ -9,15 +9,18 @@
 //   On success the server's task replaces the cached one; after a position: null PATCH or a batch
 //   move/restore the Task tag is invalidated (the server renumbered or appended siblings).
 //   On failure the patch is rolled back; updateTask/deleteTask answering 404 also drop the task from
-//   the cache and toast 「這筆任務已不存在」; any other error toasts the server's message.
+//   the cache and toast the dictionary's `errors.taskGone`; any other error toasts the dictionary
+//   text for the error's `code` (errorMessage; the server's English `message` is never shown).
 // - updateTask accepts an optional `snapshot`: a restore (patch.deletedAt === null) of a task that is
 //   no longer cached re-inserts it optimistically from the snapshot.
 // - Board mutations invalidate Board (createBoard also inserts the new board into getBoards at once,
 //   so navigating to it never finds it missing; deleteBoard also drops that board's tasks from the cache);
-//   importBoard / importLocal invalidate Board and Task. Their errors are toasted too.
+//   importBoard / importLocal invalidate Board and Task. Their errors are toasted too. Their
+//   `warnings` are structured ImportWarning objects ({ code, row, limit? }), not text.
 // - batchTasks splits ids into requests of ≤ 500 (sent in order) and merges updated/skipped. On any
 //   error it rolls back and also invalidates Task, since earlier slices may already be applied.
-// Toasts go through the store's thunk extra argument (ApiExtra), see store.ts.
+// Toasts go through the store's thunk extra argument (ApiExtra: `toast` and `t`, a getter for the
+// current dictionary so a language switch needs no new store), see store.ts.
 import {
   createApi,
   fetchBaseQuery,
@@ -27,11 +30,16 @@ import {
 } from '@reduxjs/toolkit/query/react';
 import { POSITION_STEP, positionBetween, renumber } from '@/lib/position';
 import { indexById, isBlocked } from '@/lib/taskQueries';
+import { API_ERROR_CODES } from '@/lib/apiErrorCodes';
+import type { Messages } from '@/lib/i18n/messages';
+import type { ImportWarning } from '@/lib/importWarnings';
 import type { ApiErrorBody, Board, Task, TaskStatus } from '@/lib/types';
 import type { ExportV2, TaskCreateInput, TaskUpdateInput } from '@/lib/validation';
 
 export interface ApiExtra {
   toast: (text: string) => void;
+  /** The current UI dictionary, read when an error is toasted. */
+  t: () => Messages;
 }
 
 export type CreateTaskArg = TaskCreateInput & { id: string };
@@ -55,12 +63,12 @@ export interface BatchResult {
 export interface ImportResult {
   imported: string[];
   replaced: string[];
-  warnings: string[];
+  warnings: ImportWarning[];
 }
 export interface LocalImportResult {
   boards: Board[];
   taskCount: number;
-  warnings: string[];
+  warnings: ImportWarning[];
 }
 
 const rawBaseQuery = fetchBaseQuery({ baseUrl: '/api' });
@@ -80,23 +88,29 @@ export const baseQueryWithAuth: BaseQueryFn<string | FetchArgs, unknown, FetchBa
   return result;
 };
 
-/** User-facing text for an RTK Query error: the server's message when there is one. */
-export function errorMessage(error: unknown): string {
+/** User-facing text for an RTK Query error: the dictionary text for the body's `code`, else generic with the HTTP status (network/timeout failures have their own text; a code like PARSING_ERROR is never shown: HTTP status if known, else errors.tryAgain). */
+export function errorMessage(error: unknown, t: Messages): string {
   const e = error as FetchBaseQueryError | undefined;
   if (e && typeof e.status === 'number') {
-    return (e.data as ApiErrorBody | undefined)?.error?.message ?? `發生錯誤（${e.status}）`;
+    const code = (e.data as ApiErrorBody | undefined)?.error?.code;
+    if (typeof code === 'string' && (API_ERROR_CODES as readonly string[]).includes(code)) {
+      return t.errors.codes[code as keyof typeof t.errors.codes];
+    }
+    return t.errors.generic(e.status);
   }
-  if (e?.status === 'FETCH_ERROR') return '無法連線到伺服器，請檢查網路後再試';
-  return '發生錯誤，請稍後再試';
+  if (e?.status === 'FETCH_ERROR' || e?.status === 'TIMEOUT_ERROR') return t.errors.network;
+  // PARSING_ERROR / CUSTOM_ERROR / anything else: never show the raw RTK code. A non-JSON HTTP reply
+  // (e.g. a plain-text 504 from a function timeout) still has its HTTP status; otherwise be generic.
+  const http = (e as { originalStatus?: unknown } | undefined)?.originalStatus;
+  return typeof http === 'number' ? t.errors.generic(http) : t.errors.tryAgain;
 }
-
-const GONE = '這筆任務已不存在';
 
 /** The FetchBaseQueryError inside a rejected queryFulfilled. */
 const rejection = (err: unknown) => (err as { error?: FetchBaseQueryError }).error;
 
-function toast(extra: unknown, text: string) {
-  (extra as ApiExtra | undefined)?.toast(text);
+function toast(extra: unknown, text: (t: Messages) => string) {
+  const x = extra as ApiExtra | undefined;
+  x?.toast(text(x.t()));
 }
 
 // ---- cache helpers (mutate an Immer draft of the getTasks list) ----
@@ -180,7 +194,7 @@ export const api = createApi({
     const report = (extra: unknown, err: unknown) => {
       const error = rejection(err);
       if (error?.status === 401) return;
-      toast(extra, errorMessage(error));
+      toast(extra, (t) => errorMessage(error, t));
     };
 
     return {
@@ -283,7 +297,7 @@ export const api = createApi({
             patch.undo();
             if (rejection(err)?.status === 404) {
               dispatch(api.util.updateQueryData('getTasks', undefined, (list) => removeIds(list, [arg.id])));
-              toast(extra, GONE);
+              toast(extra, (t) => t.errors.taskGone);
             } else {
               report(extra, err);
             }
@@ -298,7 +312,7 @@ export const api = createApi({
             await queryFulfilled;
           } catch (err) {
             if (rejection(err)?.status === 404) {
-              toast(extra, GONE); // already gone on the server: keep it out of the cache
+              toast(extra, (t) => t.errors.taskGone); // already gone on the server: keep it out of the cache
             } else {
               patch.undo();
               report(extra, err);

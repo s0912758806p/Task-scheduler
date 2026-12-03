@@ -3,9 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { I18nProvider } from '@/client/i18n';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from '@/client/undo';
 import { LegacyImportBanner } from '@/components/LegacyImportBanner/LegacyImportBanner';
 import { installFetch, jsonResponse, route } from '../helpers/fetch';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 let posted: { route: string; body: unknown }[];
 
@@ -25,15 +29,17 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function renderBanner() {
+function renderBanner(locale: 'zh-TW' | 'en' = 'zh-TW') {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
   render(
-    <Provider store={store}>
-      <UndoProvider toaster={toaster}>
-        <LegacyImportBanner />
-      </UndoProvider>
-    </Provider>,
+    <I18nProvider locale={locale}>
+      <Provider store={store}>
+        <UndoProvider toaster={toaster}>
+          <LegacyImportBanner />
+        </UndoProvider>
+      </Provider>
+    </I18nProvider>,
   );
   return toaster;
 }
@@ -129,8 +135,21 @@ describe('LegacyImportBanner', () => {
     installFetch(() => jsonResponse({ error: { code: 'TOO_MANY_TASKS', message: '最多 2,000 筆' } }, 413));
     const toaster = renderBanner();
     fireEvent.click(await screen.findByRole('button', { name: '匯入' }));
-    await waitFor(() => expect(toaster.get()?.text).toBe('最多 2,000 筆'));
+    await waitFor(() => expect(toaster.get()?.text).toBe(zhTW.errors.codes.TOO_MANY_TASKS));
     expect(localStorage.getItem('taskSchedulerMigrated')).toBeNull();
     expect(screen.getByText(/發現這台裝置上的舊資料/)).toBeTruthy();
+  });
+});
+
+describe('LegacyImportBanner in English', () => {
+  it('words the banner and the success toast in English, with plurals', async () => {
+    localStorage.setItem('taskSchedulerBoards', JSON.stringify(legacyBoards));
+    localStorage.setItem('taskSchedulerTasks_v3', JSON.stringify(legacyTasks));
+    const toaster = renderBanner('en');
+    expect(await screen.findByText('Found old data on this device (3 boards, 10 tasks)')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Old data migration' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(toaster.get()?.text).toBe('Imported 7 old tasks'));
   });
 });

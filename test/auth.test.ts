@@ -94,6 +94,7 @@ describe('one-click trial (anonymous plugin)', () => {
   type GuestApi = {
     signInAnonymous(): Promise<{ user: GuestUser }>;
     signInAnonymous(o: { returnHeaders: true }): Promise<{ headers: Headers; response: { user: GuestUser } }>;
+    signInAnonymous(o: { headers: Headers }): Promise<{ user: GuestUser }>;
   };
   const auth = () => {
     const a = betterAuth(buildAuthOptions({ ...baseEnv, NODE_ENV: 'test' }, db));
@@ -122,6 +123,14 @@ describe('one-click trial (anonymous plugin)', () => {
     expect(row.email.endsWith('@guest.invalid')).toBe(true);
     const owned = await db.select().from(boards).where(eq(boards.userId, user.id));
     expect(owned.map((b) => b.name)).toEqual(['我的看板']);
+  });
+
+  it('gives an English-speaking guest a board named My board (name stays 訪客)', async () => {
+    const { user } = await auth().api.signInAnonymous({ headers: new Headers({ 'accept-language': 'en-US' }) });
+    const [row] = await db.select().from(userTable).where(eq(userTable.id, user.id));
+    expect(row.name).toBe('訪客');
+    const owned = await db.select().from(boards).where(eq(boards.userId, user.id));
+    expect(owned.map((b) => b.name)).toEqual(['My board']);
   });
 
   it('a new guest deletes guests older than 24 h (with their boards), keeps younger guests and real users', async () => {
@@ -215,6 +224,19 @@ describe('email/password (Better Auth on PGlite)', () => {
     expect(rows.map((b) => [b.name, b.position])).toEqual([['我的看板', 1024]]);
   });
 
+  it('names the new board after the sign-up request language (lang cookie, else 我的看板)', async () => {
+    const auth = newAuth();
+    const en = await auth.api.signUpEmail({
+      body: { name: 'Amy', email: uniqueEmail(), password },
+      headers: new Headers({ cookie: 'lang=en' }),
+    });
+    const zh = await auth.api.signUpEmail({ body: { name: '小明', email: uniqueEmail(), password } });
+    const names = async (id: string) =>
+      (await db.select().from(boards).where(eq(boards.userId, id))).map((b) => b.name);
+    expect(await names(en.user.id)).toEqual(['My board']);
+    expect(await names(zh.user.id)).toEqual(['我的看板']);
+  });
+
   it('rejects a second sign-up with the same email', async () => {
     const auth = newAuth();
     const email = uniqueEmail();
@@ -272,7 +294,7 @@ describe('email/password (Better Auth on PGlite)', () => {
       const email = uniqueEmail();
       const error = await apiError(auth.api.signUpEmail({ body: { name, email, password } }));
       expect(error.statusCode).toBe(400);
-      expect(error.body?.message).toBe('名稱需為 1 到 60 個字');
+      expect(error.body?.code).toBe('INVALID_NAME');
       expect(await db.select().from(userTable).where(eq(userTable.email, email))).toEqual([]);
     }
 
@@ -304,7 +326,7 @@ describe('email/password (Better Auth on PGlite)', () => {
     const error = await apiError(auth.api.signUpEmail({ body: { name: 'A', email: long, password } }));
     expect(error.statusCode).toBe(400);
     expect(error.body?.code).toBe('INVALID_EMAIL');
-    expect(error.body?.message).toBe('email 格式不正確');
+    expect(error.body?.message).toBe('Invalid email');
     expect(await db.select().from(userTable).where(eq(userTable.email, long))).toEqual([]);
 
     const ok = `${randomUUID()}${'a'.repeat(254 - 36 - domain.length)}${domain}`;
@@ -349,7 +371,7 @@ describe('profile updates (user.update.before)', () => {
     for (const name of ['x'.repeat(61), '   ']) {
       const error = await apiError(auth.api.updateUser({ body: { name }, headers }));
       expect(error.statusCode).toBe(400);
-      expect(error.body?.message).toBe('名稱需為 1 到 60 個字');
+      expect(error.body?.code).toBe('INVALID_NAME');
     }
     expect((await row(id))?.name).toBe('原本');
   });
@@ -368,6 +390,7 @@ describe('profile updates (user.update.before)', () => {
     for (const image of ['javascript:alert(1)', 'http://example.test/a.png', tooLong]) {
       const error = await apiError(auth.api.updateUser({ body: { image }, headers }));
       expect(error.statusCode).toBe(400);
+      expect(error.body?.code).toBe('INVALID_IMAGE');
     }
     expect((await row(id))?.image).toBeNull();
 

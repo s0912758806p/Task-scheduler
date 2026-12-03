@@ -7,13 +7,18 @@
 // may be a string or an array: 'account_not_linked' gets its own message, anything else the generic one.
 // A visitor who is already signed in is redirected server-side to that safe `next` (/focus when it
 // is missing, unsafe, or /login itself) instead of seeing the form. `?tab=signup` opens the 註冊 tab
-// (the guest banner's 「註冊正式帳號」 lands here).
+// (the guest banner's 「註冊正式帳號」 lands here). The page title (generateMetadata) follows the UI
+// language; the form's text comes from the dictionary on the client.
 import { redirect } from 'next/navigation';
+import { getServerMessages } from '@/lib/i18n/server';
 import { DEFAULT_NEXT_PATH, safeNextPath } from '@/lib/nextPath';
 import { getEnabledSocialProviders, getSessionUser } from '@/server/auth';
 import LoginForm from './LoginForm';
 
-export const metadata = { title: '登入' };
+export async function generateMetadata() {
+  const { t } = await getServerMessages();
+  return { title: t.login.metaTitle };
+}
 
 export default async function LoginPage({
   searchParams,

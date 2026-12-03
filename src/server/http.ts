@@ -1,9 +1,10 @@
 // Helpers for App Router API handlers.
 // - json(): JSON Response with a status (default 200).
 // - route(): wraps a handler so thrown errors become the spec §7 error body:
-//   ApiError → its status/code/message/details (plus its headers, e.g. Retry-After); ZodError → 400 VALIDATION_ERROR with the zod
-//   issues as details; anything else → 500 INTERNAL_ERROR (logged with console.error, the
-//   original message is never sent to the client).
+//   ApiError → its status/code/message/details (plus its headers, e.g. Retry-After); ZodError → 400
+//   VALIDATION_ERROR "Invalid input" with the zod issues as details; anything else → 500
+//   INTERNAL_ERROR "Internal server error" (logged with console.error, the original message is
+//   never sent to the client). Every message is short English for developers and logs, not UI copy.
 //   Before the handler runs, a state-changing request (anything but GET / HEAD / OPTIONS) from a
 //   browser on another origin is refused with 403 CROSS_ORIGIN: `Sec-Fetch-Site` other than
 //   same-origin / none, or an `Origin` whose host differs from the request's host. Requests
@@ -36,7 +37,7 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Throws 403 CROSS_ORIGIN for a state-changing browser request that did not come from this site. */
 export function assertSameOrigin(req: Request): void {
   if (SAFE_METHODS.has(req.method.toUpperCase())) return;
-  const crossOrigin = () => new ApiError(403, 'CROSS_ORIGIN', '不接受來自其他網站的請求');
+  const crossOrigin = () => new ApiError(403, 'CROSS_ORIGIN', 'Cross-origin request refused');
   const site = req.headers.get('sec-fetch-site');
   if (site !== null && site !== 'same-origin' && site !== 'none') throw crossOrigin();
   const origin = req.headers.get('origin');
@@ -87,18 +88,18 @@ export function route<A extends unknown[]>(
       if (err instanceof ZodError) {
         return errorResponse(400, {
           code: 'VALIDATION_ERROR',
-          message: '輸入資料格式不正確',
+          message: 'Invalid input',
           details: err.issues,
         });
       }
       logError(err);
-      return errorResponse(500, { code: 'INTERNAL_ERROR', message: '伺服器發生錯誤，請稍後再試' });
+      return errorResponse(500, { code: 'INTERNAL_ERROR', message: 'Internal server error' });
     }
   };
 }
 
 function tooLarge(): ApiError {
-  return new ApiError(413, 'PAYLOAD_TOO_LARGE', '請求內容太大');
+  return new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body too large');
 }
 
 async function readText(req: Request, maxBytes: number): Promise<string> {
@@ -128,12 +129,12 @@ export async function readJson(
 ): Promise<unknown> {
   const type = (req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   if (type !== 'application/json' && !/^application\/[a-z0-9.+-]+\+json$/.test(type)) {
-    throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', '請求內容必須是 JSON（Content-Type: application/json）');
+    throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Request body must be JSON (Content-Type: application/json)');
   }
   const text = await readText(req, maxBytes);
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new ApiError(400, 'INVALID_JSON', '請求內容不是有效的 JSON');
+    throw new ApiError(400, 'INVALID_JSON', 'Invalid JSON');
   }
 }

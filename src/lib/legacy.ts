@@ -1,7 +1,12 @@
 // Normalises import files (v2 export object or the old Vite app's plain array) and the old
-// localStorage data into one tolerant shape. Bad rows are repaired or skipped with a Traditional
-// Chinese warning (1-based row numbers); only an unrecognisable top-level shape throws.
+// localStorage data into one tolerant shape. Bad rows are repaired or skipped with a structured
+// ImportWarning { code, row, limit? } (src/lib/importWarnings.ts; row is 1-based, limit only on
+// *_TRUNCATED); the client words them. Only an unrecognisable top-level shape, a bad time zone or
+// too many legacy boards throw (ApiError, English message). normalizeLocalStorage takes the name
+// for the 'default' board it creates when the old data has no usable board (the caller passes
+// DEFAULT_BOARD_NAMES[locale] from services/boards.ts).
 import { ApiError } from '@/server/errors';
+import type { ImportWarning, ImportWarningCode } from '@/lib/importWarnings';
 import { msToLocalISO } from '@/lib/dates';
 import { renumber } from '@/lib/position';
 import type { Priority, Subtask, TaskStatus } from '@/lib/types';
@@ -34,13 +39,12 @@ export interface ImportTask {
 
 export interface NormalizedImport {
   tasks: ImportTask[];
-  warnings: string[];
+  warnings: ImportWarning[];
 }
 
 /** Upper bound on legacy boards in one /api/import/local body (raw entries, before de-duplication). */
 export const MAX_LEGACY_BOARDS = 100;
 const DEFAULT_BOARD = 'default';
-const DEFAULT_BOARD_NAME = '我的看板';
 const STATUSES: readonly string[] = ['todo', 'in-progress', 'done'];
 
 type Rec = Record<string, unknown>;
@@ -52,7 +56,12 @@ function toISO(v: unknown): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-function normalizeSubtasks(v: unknown, label: string, warnings: string[]): Subtask[] {
+/** Pushes a warning for 1-based `row`; `limit` only for the *_TRUNCATED codes. */
+function warn(warnings: ImportWarning[], code: ImportWarningCode, row: number, limit?: number): void {
+  warnings.push(limit === undefined ? { code, row } : { code, row, limit });
+}
+
+function normalizeSubtasks(v: unknown, row: number, warnings: ImportWarning[]): Subtask[] {
   if (!Array.isArray(v)) return [];
   const out: Subtask[] = [];
   for (const s of v) {
@@ -62,20 +71,20 @@ function normalizeSubtasks(v: unknown, label: string, warnings: string[]): Subta
     out.push({ id: crypto.randomUUID(), title: t, done: s.done === true });
   }
   if (out.length > SUBTASKS_MAX) {
-    warnings.push(`${label}：子任務超過 ${SUBTASKS_MAX} 筆，多出的已略過`);
+    warn(warnings, 'SUBTASKS_TRUNCATED', row, SUBTASKS_MAX);
     out.length = SUBTASKS_MAX;
   }
   return out;
 }
 
-function normalizeTags(v: unknown, label: string, warnings: string[]): string[] {
+function normalizeTags(v: unknown, row: number, warnings: ImportWarning[]): string[] {
   if (!Array.isArray(v)) return [];
   const tags = cleanTags(v.filter((t): t is string => typeof t === 'string')).map((t) =>
     t.slice(0, TAG_MAX_LEN),
   );
   const unique = [...new Set(tags)];
   if (unique.length > TAGS_MAX) {
-    warnings.push(`${label}：標籤超過 ${TAGS_MAX} 個，多出的已略過`);
+    warn(warnings, 'TAGS_TRUNCATED', row, TAGS_MAX);
     return unique.slice(0, TAGS_MAX);
   }
   return unique;
@@ -92,40 +101,40 @@ function normalizeRow(
   index: number,
   legacy: boolean,
   timeZone: string,
-  warnings: string[],
+  warnings: ImportWarning[],
 ): Row | null {
-  const label = `第 ${index + 1} 筆`;
+  const row = index + 1;
   if (!isRec(raw)) {
-    warnings.push(`${label}：格式無效，已略過`);
+    warn(warnings, 'INVALID_ROW', row);
     return null;
   }
   const rawTitle = typeof raw.title === 'string' ? cleanTitle(raw.title) : '';
   if (!rawTitle) {
-    warnings.push(`${label}：缺少標題，已略過`);
+    warn(warnings, 'MISSING_TITLE', row);
     return null;
   }
   let title = rawTitle;
   if (title.length > TITLE_MAX) {
     title = title.slice(0, TITLE_MAX);
-    warnings.push(`${label}：標題超過 ${TITLE_MAX} 字，已截斷`);
+    warn(warnings, 'TITLE_TRUNCATED', row, TITLE_MAX);
   }
   let description = typeof raw.description === 'string' ? raw.description.trim() : '';
   if (description.length > DESCRIPTION_MAX) {
     description = description.slice(0, DESCRIPTION_MAX);
-    warnings.push(`${label}：描述超過 ${DESCRIPTION_MAX} 字，已截斷`);
+    warn(warnings, 'DESCRIPTION_TRUNCATED', row, DESCRIPTION_MAX);
   }
 
   let status: TaskStatus = 'todo';
   if (typeof raw.status === 'string' && STATUSES.includes(raw.status)) {
     status = raw.status as TaskStatus;
   } else {
-    warnings.push(`${label}：狀態無效，已設為「待辦」`);
+    warn(warnings, 'INVALID_STATUS', row);
   }
   let priority: Priority = 2;
   if (typeof raw.priority === 'number' && [0, 1, 2, 3].includes(raw.priority)) {
     priority = raw.priority as Priority;
   } else {
-    warnings.push(`${label}：優先級無效，已設為「中」`);
+    warn(warnings, 'INVALID_PRIORITY', row);
   }
 
   let dueDate: string | null = null;
@@ -135,7 +144,7 @@ function normalizeRow(
     } else if (!legacy && isISODate(raw.dueDate)) {
       dueDate = raw.dueDate;
     } else {
-      warnings.push(`${label}：到期日無效，已清除`);
+      warn(warnings, 'INVALID_DUE_DATE', row);
     }
   }
 
@@ -146,7 +155,7 @@ function normalizeRow(
     ? [...new Set(deps.filter((d): d is string | number => typeof d === 'string' || typeof d === 'number').map(String))]
     : [];
   if (dependsOnSourceIds.length > DEPENDS_ON_MAX) {
-    warnings.push(`${label}：前置任務超過 ${DEPENDS_ON_MAX} 個，多出的已略過`);
+    warn(warnings, 'DEPENDENCIES_TRUNCATED', row, DEPENDS_ON_MAX);
     dependsOnSourceIds.length = DEPENDS_ON_MAX;
   }
   const sid = raw.id;
@@ -161,8 +170,8 @@ function normalizeRow(
       status,
       priority,
       dueDate,
-      tags: normalizeTags(raw.tags, label, warnings),
-      subtasks: normalizeSubtasks(raw.subtasks, label, warnings),
+      tags: normalizeTags(raw.tags, row, warnings),
+      subtasks: normalizeSubtasks(raw.subtasks, row, warnings),
       dependsOnSourceIds,
       createdAt,
       completedAt,
@@ -170,7 +179,7 @@ function normalizeRow(
   };
 }
 
-function normalizeRows(rows: unknown[], legacy: boolean, timeZone: string, warnings: string[]): Row[] {
+function normalizeRows(rows: unknown[], legacy: boolean, timeZone: string, warnings: ImportWarning[]): Row[] {
   const out: Row[] = [];
   rows.forEach((raw, i) => {
     const r = normalizeRow(raw, i, legacy, timeZone, warnings);
@@ -188,14 +197,14 @@ function assertTimeZone(timeZone: string): void {
   try {
     new Intl.DateTimeFormat('en', { timeZone });
   } catch {
-    throw new ApiError(400, 'INVALID_TIME_ZONE', '時區無效');
+    throw new ApiError(400, 'INVALID_TIME_ZONE', 'Invalid time zone');
   }
 }
 
 /** Accepts a v2 export object or the old app's plain array. */
 export function normalizeImportFile(raw: unknown, timeZone: string): NormalizedImport {
   assertTimeZone(timeZone);
-  const warnings: string[] = [];
+  const warnings: ImportWarning[] = [];
   let rows: unknown[];
   let legacy: boolean;
   if (Array.isArray(raw)) {
@@ -205,16 +214,20 @@ export function normalizeImportFile(raw: unknown, timeZone: string): NormalizedI
     rows = raw.tasks;
     legacy = false;
   } else {
-    throw new ApiError(400, 'INVALID_IMPORT_FILE', '匯入檔案格式無法辨識');
+    throw new ApiError(400, 'INVALID_IMPORT_FILE', 'Unrecognized import file format');
   }
   const kept = normalizeRows(rows, legacy, timeZone, warnings);
   return { tasks: withPositions(kept.map((r) => r.task)), warnings };
 }
 
-/** Old localStorage data: `taskSchedulerBoards` and `taskSchedulerTasks_v3` parsed values. */
+/**
+ * Old localStorage data: `taskSchedulerBoards` and `taskSchedulerTasks_v3` parsed values.
+ * `defaultBoardName` names the 'default' board created when no usable board covers a task.
+ */
 export function normalizeLocalStorage(
   raw: { boards: unknown; tasks: unknown },
   timeZone: string,
+  defaultBoardName: string,
 ): {
   boards: Array<{ sourceId: string; name: string }>;
   tasksByBoard: Record<string, NormalizedImport>;
@@ -223,7 +236,7 @@ export function normalizeLocalStorage(
   const boards: Array<{ sourceId: string; name: string }> = [];
   const list = isRec(raw.boards) && Array.isArray(raw.boards.boards) ? raw.boards.boards : [];
   if (list.length > MAX_LEGACY_BOARDS) {
-    throw new ApiError(413, 'TOO_MANY_BOARDS', `舊資料的看板超過 ${MAX_LEGACY_BOARDS} 個，無法匯入`);
+    throw new ApiError(413, 'TOO_MANY_BOARDS', `Too many legacy boards (at most ${MAX_LEGACY_BOARDS})`);
   }
   const seen = new Set<string>();
   for (const b of list) {
@@ -234,9 +247,9 @@ export function normalizeLocalStorage(
     seen.add(sourceId);
     boards.push({ sourceId, name: nm });
   }
-  if (boards.length === 0) boards.push({ sourceId: DEFAULT_BOARD, name: DEFAULT_BOARD_NAME });
+  if (boards.length === 0) boards.push({ sourceId: DEFAULT_BOARD, name: defaultBoardName });
 
-  const warnings: string[] = [];
+  const warnings: ImportWarning[] = [];
   const rows = Array.isArray(raw.tasks) ? normalizeRows(raw.tasks, true, timeZone, warnings) : [];
   const known = new Set(boards.map((b) => b.sourceId));
   const groups = new Map<string, Array<Omit<ImportTask, 'position'>>>();
@@ -246,7 +259,7 @@ export function normalizeLocalStorage(
       bid = DEFAULT_BOARD;
       if (!known.has(DEFAULT_BOARD)) {
         known.add(DEFAULT_BOARD);
-        boards.push({ sourceId: DEFAULT_BOARD, name: DEFAULT_BOARD_NAME });
+        boards.push({ sourceId: DEFAULT_BOARD, name: defaultBoardName });
       }
     }
     if (!groups.has(bid)) groups.set(bid, []);

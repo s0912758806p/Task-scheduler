@@ -37,18 +37,18 @@ describe('route', () => {
 
   it('maps ApiError to its status and error body', async () => {
     const res = await route(async () => {
-      throw new ApiError(404, 'NOT_FOUND', '找不到');
+      throw new ApiError(404, 'NOT_FOUND', 'Not found');
     })();
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: { code: 'NOT_FOUND', message: '找不到' } });
+    expect(await res.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'Not found' } });
   });
 
   it('includes ApiError details when present', async () => {
     const res = await route(async () => {
-      throw new ApiError(409, 'TASK_BLOCKED', '被擋住', { blockedBy: ['a'] });
+      throw new ApiError(409, 'TASK_BLOCKED', 'Blocked', { blockedBy: ['a'] });
     })();
     expect(await res.json()).toEqual({
-      error: { code: 'TASK_BLOCKED', message: '被擋住', details: { blockedBy: ['a'] } },
+      error: { code: 'TASK_BLOCKED', message: 'Blocked', details: { blockedBy: ['a'] } },
     });
   });
 
@@ -60,6 +60,7 @@ describe('route', () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.message).toBe('Invalid input');
     expect(body.error.details).toEqual([expect.objectContaining({ path: ['name'] })]);
   });
 
@@ -70,7 +71,7 @@ describe('route', () => {
     })();
     expect(res.status).toBe(500);
     const text = await res.text();
-    expect(JSON.parse(text).error.code).toBe('INTERNAL_ERROR');
+    expect(JSON.parse(text).error).toEqual({ code: 'INTERNAL_ERROR', message: 'Internal server error' });
     expect(text).not.toContain('hunter2');
     expect(log).toHaveBeenCalledOnce();
   });

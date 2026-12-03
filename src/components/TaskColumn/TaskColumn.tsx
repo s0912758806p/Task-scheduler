@@ -2,7 +2,7 @@
 // One board column (spec §9 「三欄」): header (status dot, name, visible count), QuickAdd, then the
 // cards as a @hello-pangea/dnd Droppable (droppableId = the status) of Draggables (draggableId =
 // task id), and the empty state — dashed box 「這一欄目前是空的」, or 「沒有符合篩選的任務」 while
-// filters are active. Presentational: BoardView owns the DragDropContext, the drop logic and the
+// filters are active (dictionary `board.columnEmpty` / `board.noMatch`); the column name is `status[...]`. Presentational: BoardView owns the DragDropContext, the drop logic and the
 // commands; `dropDisabled` (same-column reorder off when sort ≠ 手動) and `dragDisabled` (batch
 // mode) come from it. The whole card is the drag handle, buttons included
 // (disableInteractiveElementBlocking): a mouse drag can start on the title, a click still opens it;
@@ -10,7 +10,7 @@
 // `static` (phones, drag disabled): plain list of cards, no Droppable/Draggable and no header (the
 // segmented control shows the name and count); QuickAdd stays on top.
 import { Draggable, Droppable } from '@hello-pangea/dnd';
-import { STATUS_LABEL } from '@/client/commands';
+import { useT } from '@/client/i18n';
 import { QuickAdd, type QuickAddInput } from '@/components/QuickAdd/QuickAdd';
 import { TaskCard } from '@/components/TaskCard/TaskCard';
 import { openBlockers } from '@/lib/taskQueries';
@@ -56,7 +56,8 @@ export function TaskColumn({
   onAdvance,
   onToggleCheck,
 }: TaskColumnProps) {
-  const label = STATUS_LABEL[status];
+  const t = useT();
+  const label = t.status[status];
   const card = (task: Task, dragging = false) => {
     const blockers = openBlockers(task, byId);
     return (
@@ -75,7 +76,7 @@ export function TaskColumn({
       />
     );
   };
-  const emptyText = filtered ? '沒有符合篩選的任務' : '這一欄目前是空的';
+  const emptyText = filtered ? t.board.noMatch : t.board.columnEmpty;
 
   if (isStatic) {
     return (

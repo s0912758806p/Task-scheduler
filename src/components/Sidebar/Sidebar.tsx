@@ -1,6 +1,8 @@
 'use client';
-// Left sidebar (spec §9 layout, 232px): logo, ⌘K search button (opens the command palette via
-// uiSlice), 今日焦點 with a badge = overdue + due-today open tasks across all boards
+// Left sidebar (spec §9 layout, 232px). All text comes from the dictionary (useT: sidebar / theme),
+// so it follows the UI language; the names below are the zh-TW wording.
+// Logo, ⌘K search button (opens the command palette via
+// uiSlice), 今日焦點 (Today) with a badge = overdue + due-today open tasks across all boards
 // (taskQueries.focusGroups, today from useToday so it rolls over at midnight), the board list with open-task counts (from the task cache; the
 // server's openCount until tasks load), 新增看板, and the footer: theme toggle (淺色 → 深色 →
 // 跟隨系統), 匯入／匯出 (opens the DataMenu dialog on any page: 匯出全部資料 needs no board) and 到期提醒 (shows 開啟 / 已開啟 from
@@ -13,6 +15,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useDeleteBoardMutation, useGetBoardsQuery, useGetTasksQuery } from '@/client/api';
+import { useT } from '@/client/i18n';
 import { useAppDispatch } from '@/client/store';
 import { useThemePreference } from '@/client/theme';
 import { useToday } from '@/client/useToday';
@@ -31,7 +34,7 @@ import {
   IconTransfer,
 } from '@/components/icons';
 import { focusGroups, indexById } from '@/lib/taskQueries';
-import { nextTheme, THEME_LABEL } from '@/lib/theme';
+import { nextTheme } from '@/lib/theme';
 import type { Board } from '@/lib/types';
 import { BoardItem } from './BoardItem';
 import { NewBoardModal } from './NewBoardModal';
@@ -41,6 +44,7 @@ import { UserMenu, type SidebarUser } from './UserMenu';
 const THEME_ICON = { light: IconSun, dark: IconMoon, system: IconMonitor };
 
 export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Notifications }) {
+  const t = useT();
   const pathname = usePathname();
   const router = useRouter();
   const dispatch = useAppDispatch();
@@ -55,7 +59,7 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
   const { openByBoard, focusCount } = useMemo(() => {
     if (!tasks) return { openByBoard: null, focusCount: 0 };
     const open = new Map<string, number>();
-    for (const t of tasks) if (t.status !== 'done') open.set(t.boardId, (open.get(t.boardId) ?? 0) + 1);
+    for (const task of tasks) if (task.status !== 'done') open.set(task.boardId, (open.get(task.boardId) ?? 0) + 1);
     const groups = focusGroups(tasks, indexById(tasks), today);
     return { openByBoard: open, focusCount: groups.overdue.length + groups.today.length };
   }, [tasks, today]);
@@ -64,17 +68,17 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
 
   function confirmDelete(board: Board) {
     void modal.confirm({
-      title: '刪除看板',
-      content: `確定要刪除「${board.name}」嗎？看板內所有任務將一併刪除，此操作無法復原。`,
-      okText: '刪除',
+      title: t.sidebar.deleteBoard,
+      content: t.sidebar.deleteBoardConfirm(board.name),
+      okText: t.sidebar.delete,
       okButtonProps: { danger: true },
-      cancelText: '取消',
+      cancelText: t.common.cancel,
       onOk: async () => {
         const ok = await deleteBoard(board.id)
           .unwrap()
           .then(
             () => true,
-            () => false, // the API layer already showed the error (e.g. 至少要保留一個看板)
+            () => false, // the API layer already showed the error (e.g. the LAST_BOARD dictionary text)
           );
         if (ok && pathname === `/b/${board.id}`) router.push('/focus');
       },
@@ -84,15 +88,15 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
   const ThemeIcon = THEME_ICON[pref];
 
   return (
-    <nav className={styles.sidebar} aria-label="側欄">
+    <nav className={styles.sidebar} aria-label={t.sidebar.ariaLabel}>
       <div className={styles.brand}>
         <IconLogo size={20} />
-        <span>任務排程器</span>
+        <span>{t.common.appName}</span>
       </div>
 
       <button type="button" className={`${styles.item} ${styles.search}`} onClick={() => dispatch(setPaletteOpen(true))}>
         <IconSearch />
-        <span className={styles.grow}>搜尋或執行指令</span>
+        <span className={styles.grow}>{t.sidebar.search}</span>
         <kbd className={styles.kbd}>⌘K</kbd>
       </button>
 
@@ -103,11 +107,11 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
         onClick={closeDrawer}
       >
         <IconFocus />
-        <span className={styles.grow}>今日焦點</span>
+        <span className={styles.grow}>{t.sidebar.focus}</span>
         {focusCount > 0 && <span className={styles.badge}>{focusCount}</span>}
       </Link>
 
-      <div className={styles.sectionTitle}>看板</div>
+      <div className={styles.sectionTitle}>{t.sidebar.boards}</div>
       <ul className={styles.boards}>
         {boards.map((board) => (
           <BoardItem
@@ -122,19 +126,19 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
       </ul>
       <button type="button" className={styles.item} onClick={() => setCreating(true)}>
         <IconPlus />
-        <span className={styles.grow}>新增看板</span>
+        <span className={styles.grow}>{t.sidebar.newBoard}</span>
       </button>
 
       <div className={styles.footer}>
         <button
           type="button"
           className={styles.item}
-          aria-label={`主題：${THEME_LABEL[pref]}`}
-          title="切換主題"
+          aria-label={t.sidebar.themeAria(t.theme[pref])}
+          title={t.sidebar.themeTitle}
           onClick={() => setPref(nextTheme(pref))}
         >
           <ThemeIcon />
-          <span className={styles.grow}>{THEME_LABEL[pref]}</span>
+          <span className={styles.grow}>{t.theme[pref]}</span>
         </button>
         <button
           type="button"
@@ -142,28 +146,28 @@ export function Sidebar({ user, reminders }: { user: SidebarUser; reminders: Not
           onClick={() => dispatch(setDataMenuOpen(true))}
         >
           <IconTransfer />
-          <span className={styles.grow}>匯入／匯出</span>
+          <span className={styles.grow}>{t.sidebar.importExport}</span>
         </button>
         <button
           type="button"
           className={styles.item}
           disabled={reminders.permission === 'unsupported' || reminders.permission === 'denied' || reminders.permission === 'granted'}
-          title={reminders.permission === 'denied' ? '通知已被瀏覽器封鎖，請在網站設定中允許' : undefined}
+          title={reminders.permission === 'denied' ? t.sidebar.remindersBlocked : undefined}
           onClick={() => void reminders.enable()}
         >
           <IconBell />
           {reminders.permission === 'unsupported' ? (
-            <span className={styles.grow}>此瀏覽器不支援通知</span>
+            <span className={styles.grow}>{t.sidebar.remindersUnsupported}</span>
           ) : (
             <>
-              <span className={styles.grow}>到期提醒</span>
-              <span className={styles.status}>{reminders.permission === 'granted' ? '已開啟' : '開啟'}</span>
+              <span className={styles.grow}>{t.sidebar.reminders}</span>
+              <span className={styles.status}>{reminders.permission === 'granted' ? t.sidebar.remindersOn : t.sidebar.remindersEnable}</span>
             </>
           )}
         </button>
         <button type="button" className={styles.item} onClick={() => dispatch(setShortcutsOpen(true))}>
           <IconKeyboard />
-          <span className={styles.grow}>快捷鍵</span>
+          <span className={styles.grow}>{t.sidebar.shortcuts}</span>
           <kbd className={styles.kbd}>?</kbd>
         </button>
         <UserMenu user={user} />

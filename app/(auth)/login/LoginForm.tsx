@@ -11,7 +11,7 @@
 // - The email is trimmed, the password is sent exactly as typed. signIn.email / signUp.email go
 //   through the Better Auth client (so the server's rate limits apply) without a callbackURL; on
 //   success the page does a full load of `callbackURL` (hardNavigate) so the server layout sees the
-//   new session cookie. Failures are mapped to Chinese by authErrorMessage (a 429 reads the
+//   new session cookie. Failures are worded from the dictionary (auth.errors) by authErrorMessage (a 429 reads the
 //   X-Retry-After header) and shown under the form with role="alert".
 // - While a request is pending every button is disabled and further submits are ignored, so a
 //   double click sends once. After an error (or if the request throws) they are re-enabled; after a
@@ -22,14 +22,18 @@
 //   from getEnabledSocialProviders); with none configured the divider is not rendered either.
 //   OAuth failures come back as /login?error=…: `authError` is 'account_not_linked' (Better Auth
 //   refused to merge with an unverified account) or 'generic'.
-// - The card ends with a small 「隱私權說明」 link to /privacy.
+// - All text comes from the dictionary (useT → login / auth.errors; English UI: `?lang=en`). The card
+//   ends with a bottom row: the small 「隱私權說明」 link to /privacy and the LanguageSwitch (below
+//   the trial button and the form, so it never crowds them).
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { signIn, signUp } from '@/client/authClient';
+import { useT } from '@/client/i18n';
 import { hardNavigate } from '@/client/navigate';
+import { LanguageSwitch } from '@/components/LanguageSwitch/LanguageSwitch';
 import { isImeEnter } from '@/lib/ime';
 import type { SocialProvider } from '@/server/auth';
-import { authErrorMessage, GENERIC_ERROR, NOT_LINKED_ERROR } from './authErrors';
+import { authErrorMessage } from './authErrors';
 import styles from './login.module.scss';
 
 export type AuthError = 'account_not_linked' | 'generic' | null;
@@ -37,10 +41,7 @@ type Mode = 'signIn' | 'signUp';
 type AuthResult = { error: { code?: string; status?: number } | null };
 
 export const GUEST_LANDING = '/focus?welcome=guest';
-const MODES: { mode: Mode; label: string }[] = [
-  { mode: 'signIn', label: '登入' },
-  { mode: 'signUp', label: '註冊' },
-];
+const MODES: Mode[] = ['signIn', 'signUp'];
 const PROVIDER_LABEL: Record<SocialProvider, string> = { github: 'GitHub', google: 'Google' };
 const MAX_NAME_LENGTH = 60;
 const MIN_PASSWORD_LENGTH = 8;
@@ -58,6 +59,7 @@ export default function LoginForm({
   initialMode?: Mode;
 }) {
   const id = useId();
+  const t = useT();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -67,7 +69,7 @@ export default function LoginForm({
   const pendingRef = useRef(false); // blocks a second submit before React re-renders the disabled button
   const tabRefs = useRef<Record<Mode, HTMLButtonElement | null>>({ signIn: null, signUp: null });
   const [error, setError] = useState<string | null>(
-    authError === 'account_not_linked' ? NOT_LINKED_ERROR : authError ? GENERIC_ERROR : null,
+    authError === 'account_not_linked' ? t.auth.errors.notLinked : authError ? t.auth.errors.generic : null,
   );
 
   const retryAfter = useRef<string | null>(null); // X-Retry-After of the last failed request
@@ -86,13 +88,13 @@ export default function LoginForm({
     let failed = true;
     try {
       const { error } = await action();
-      if (error) setError(authErrorMessage(error, retryAfter.current));
+      if (error) setError(authErrorMessage(error, retryAfter.current, t.auth.errors));
       else {
         failed = false;
         onSuccess?.();
       }
     } catch {
-      setError(GENERIC_ERROR);
+      setError(t.auth.errors.generic);
     } finally {
       // On success the browser is about to leave the page: stay disabled until it does.
       if (failed) {
@@ -132,13 +134,13 @@ export default function LoginForm({
   function check(): string | null {
     const trimmedName = name.trim();
     if (mode === 'signUp' && (trimmedName.length === 0 || trimmedName.length > MAX_NAME_LENGTH)) {
-      return `請輸入名稱（最多 ${MAX_NAME_LENGTH} 字）`;
+      return t.login.nameInvalid(MAX_NAME_LENGTH);
     }
-    if (email.trim().length === 0) return '請輸入 email';
+    if (email.trim().length === 0) return t.login.emailRequired;
     if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-      return '密碼需為 8 到 128 個字元';
+      return t.auth.errors.passwordLength;
     }
-    if (mode === 'signUp' && password !== confirm) return '兩次輸入的密碼不一致';
+    if (mode === 'signUp' && password !== confirm) return t.login.passwordMismatch;
     return null;
   }
 
@@ -172,20 +174,20 @@ export default function LoginForm({
   return (
     <main className={styles.page}>
       <section className={styles.card}>
-        <h1 className={styles.title}>任務排程器</h1>
-        <p className={styles.lead}>登入後，你的看板會在每台裝置同步。</p>
+        <h1 className={styles.title}>{t.common.appName}</h1>
+        <p className={styles.lead}>{t.login.lead}</p>
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}
           disabled={pending}
           onClick={() => void tryAsGuest()}
         >
-          不註冊，直接試用
+          {t.login.tryAsGuest}
         </button>
-        <p className={styles.note}>試用帳號附範例任務，24 小時後自動刪除。</p>
-        <div className={styles.divider}>或使用帳號</div>
-        <div className={styles.tabs} role="tablist" aria-label="登入或註冊">
-          {MODES.map(({ mode: m, label }) => (
+        <p className={styles.note}>{t.login.trialNote}</p>
+        <div className={styles.divider}>{t.login.orUseAccount}</div>
+        <div className={styles.tabs} role="tablist" aria-label={t.login.tabsLabel}>
+          {MODES.map((m) => (
             <button
               key={m}
               ref={(el) => {
@@ -202,7 +204,7 @@ export default function LoginForm({
               onClick={() => switchMode(m)}
               onKeyDown={onTabKeyDown}
             >
-              {label}
+              {m === 'signIn' ? t.login.signIn : t.login.signUp}
             </button>
           ))}
         </div>
@@ -217,7 +219,7 @@ export default function LoginForm({
           >
             {isSignUp && (
               <label className={styles.label}>
-                名稱
+                {t.login.name}
                 <input
                   className={styles.input}
                   name="name"
@@ -229,7 +231,7 @@ export default function LoginForm({
               </label>
             )}
             <label className={styles.label}>
-              Email
+              {t.login.email}
               <input
                 className={styles.input}
                 name="email"
@@ -241,7 +243,7 @@ export default function LoginForm({
               />
             </label>
             <label className={styles.label}>
-              密碼
+              {t.login.password}
               <input
                 className={styles.input}
                 name="password"
@@ -254,7 +256,7 @@ export default function LoginForm({
             </label>
             {isSignUp && (
               <label className={styles.label}>
-                確認密碼
+                {t.login.confirmPassword}
                 <input
                   className={styles.input}
                   name="confirmPassword"
@@ -267,7 +269,7 @@ export default function LoginForm({
               </label>
             )}
             <button type="submit" className={`${styles.button} ${styles.primary}`} disabled={pending}>
-              {isSignUp ? '註冊' : '登入'}
+              {isSignUp ? t.login.signUp : t.login.signIn}
             </button>
           </form>
         </div>
@@ -278,7 +280,7 @@ export default function LoginForm({
         )}
         {providers.length > 0 && (
           <>
-            <div className={styles.divider}>或</div>
+            <div className={styles.divider}>{t.login.or}</div>
             <div className={styles.oauth}>
               {providers.map((provider) => (
                 <button
@@ -288,15 +290,16 @@ export default function LoginForm({
                   disabled={pending}
                   onClick={() => void social(provider)}
                 >
-                  {`使用 ${PROVIDER_LABEL[provider]} 登入`}
+                  {t.login.withProvider(PROVIDER_LABEL[provider])}
                 </button>
               ))}
             </div>
           </>
         )}
-        <p className={styles.legal}>
-          <Link href="/privacy">隱私權說明</Link>
-        </p>
+        <div className={styles.legal}>
+          <Link href="/privacy">{t.login.privacy}</Link>
+          <LanguageSwitch />
+        </div>
       </section>
     </main>
   );

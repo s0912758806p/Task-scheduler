@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
 import { QuickAdd } from '@/components/QuickAdd/QuickAdd';
 import { TODAY } from '../fixtures/tasks';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 afterEach(cleanup);
 
@@ -75,5 +78,23 @@ describe('QuickAdd', () => {
 
     expect(input.value).toBe('');
     expect(notPrevented).toBe(false);
+  });
+
+  it('in English: English placeholder, label and chips', () => {
+    const onCreate = vi.fn();
+    render(
+      <I18nProvider locale="en">
+        <QuickAdd status="todo" label="To do" today={TODAY} onCreate={onCreate} />
+      </I18nProvider>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Quick add to To do' }) as HTMLInputElement;
+    expect(input.placeholder).toMatch(/^Quick add/);
+    expect(/[一-鿿]/.test(input.placeholder)).toBe(false);
+
+    fireEvent.change(input, { target: { value: 'Fix !high tomorrow' } });
+    expect(screen.getByText('Priority High')).toBeTruthy();
+    expect(screen.getByText('↵ Add')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ title: 'Fix', priority: 1 }));
   });
 });

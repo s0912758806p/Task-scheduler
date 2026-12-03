@@ -11,13 +11,14 @@
 
 > 想看技術面，直接跳到[技術亮點](#技術亮點)與[架構](#架構)。
 >
-> 截圖說明：操作示範、手機版與登入頁在本機用試用帳號與內建的範例任務拍攝（2026-12-03，登入頁同日重拍以加入「隱私權說明」連結）；其餘畫面在本機用示範帳號拍攝（2026-11-26）。都不含任何真實使用者的資料。
+> 截圖說明：操作示範、手機版與登入頁在本機用試用帳號與內建的範例任務拍攝（2026-12-03，登入頁同日重拍以加入「隱私權說明」連結）；其餘畫面在本機用示範帳號拍攝（2026-11-26）。英文介面截圖（`docs/screenshot-en.png`）同日在本機用試用帳號與英文範例任務拍攝。都不含任何真實使用者的資料。
 
 ## English summary
 
-A kanban task manager with a cross-board **Today** view that groups everything overdue, due today and due this week, so you know what to do first. The UI is in Traditional Chinese.
+A kanban task manager with a cross-board **Today** view that groups everything overdue, due today and due this week, so you know what to do first. The UI is available in English and Traditional Chinese: <https://task-scheduler-rouge-gr925.vercel.app/login?lang=en> (your choice is remembered in a `lang` cookie).
 
-- **Try it without signing up:** the login page's 「不註冊，直接試用」 button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
+- **Quick add in English:** the quick-add box understands `!urgent` / `!high` / `!medium` / `!low`, `#tags`, `today`, `tomorrow`, full weekday names (`friday` = the next Friday) and `next monday`, in any UI language and case-insensitive. Words must be whitespace-delimited (`today's` stays in the title) and abbreviations such as `Mon` are not parsed. Chinese keywords keep working too.
+- **Try it without signing up:** the login page's "Try it without signing up" (「不註冊，直接試用」) button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
 - **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request.
 - **Engineering highlights** (details in [技術亮點](#技術亮點)):
   - Optimistic updates with rollback, plus a command-based undo / redo stack.
@@ -58,6 +59,10 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 ![看板頁：左側是看板清單，中間是待處理、進行中、已完成三欄任務卡片，右側開著「設計資料庫結構」的詳細內容](./docs/screenshot.png)
 
+英文介面（同一個看板，範例任務為英文版）：
+
+![English UI: the My board page with the To do, In progress and Done columns and the detail panel open on "Design the database schema"](./docs/screenshot-en.png)
+
 - **新增看板**：左側「新增看板」，例如工作一個、私事一個。
 - **新增任務**：每一欄頂端的「快速新增」輸入框，或右上角「新增任務」按鈕。
 - **換狀態、排順序**：直接拖曳卡片。
@@ -77,10 +82,16 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 | `#標籤`（全形 `＃` 也可），可以寫好幾個 | 標籤 | `#前端 #bug` |
 | `今天` `明天` `後天` | 截止日 | `明天` |
 | `下週一` … `下週日` | 下週的那一天 | `下週五` |
+| `!urgent` `!high` `!medium` `!low` | 優先級（英文，不分大小寫） | `!high` |
+| `today` `tomorrow` | 截止日（英文） | `tomorrow` |
+| `monday` … `sunday` | 今天之後最近的那一天（1–7 天後；若今天就是週四，`thursday` 是下週四） | `friday` |
+| `next monday` … `next sunday` | 和 `下週一` … `下週日` 一樣：下週的那一天 | `next friday` |
 | `月/日` | 今年的那天；已經過了就是明年 | `12/25` |
 | 其他文字 | 任務標題 | |
 
 例如輸入 `修 bug !高 #前端 明天`，會建立標題「修 bug」、優先級高、標籤「前端」、明天到期的任務。`!` 和 `#` 要放在開頭或空格後面才會被當成語法（所以 `C#` 仍是標題的一部分）。
+
+英文寫法（上表的 `!urgent`、`today`、`monday`、`next monday` 等）不分大小寫，**不論介面是中文還是英文都能用**，也可以和中文寫法混用。規則：英文字必須前後是空白或在整句的開頭／結尾，所以 `today's` 不會被當成日期；星期只認完整名稱，`Mon`、`Sat` 這類縮寫不算。同一種語法重複時，同一種語言取最後一個，中英文混用時英文優先（`x !high !低` 是高、`x 明天 today` 是今天）。注意這是行為改變：中文標題裡獨立出現的英文星期或 `today`／`tomorrow`（例如「準備 Monday 會議」）現在會被當成截止日；不想被解析時，把它和相鄰的字連在一起寫，或加上不是空白的字元（例如 `Monday's`）。
 
 ### 指令面板（⌘K）
 
@@ -90,6 +101,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 ### 其他功能
 
+- **語言：English／中文**：介面有繁體中文與英文兩種。第一次進站依瀏覽器語言決定（中文用中文，其他語言用英文，沒有語言資訊時用中文）；之後在登入頁與隱私權說明頁的語言按鈕（登入頁在最下面一排）、左下角你的名稱選單的「語言」，或指令面板的「切換語言」切換，選擇會記在 `lang` cookie（保存一年）。網址加上 `?lang=en` 或 `?lang=zh-TW` 也能直接指定，例如 <https://task-scheduler-rouge-gr925.vercel.app/login?lang=en>。你自己建立的看板、任務、標籤不會被翻譯；內建的範例任務與新帳號的預設看板（「我的看板」／`My board`）則依建立當下的語言。
 - **深色模式**：左下角可切換淺色／深色／跟隨系統。
 - **手機**：側欄收進左上角選單、復原／重做在頂列右側、看板一次顯示一欄（用上方分頁切換）、任務詳細內容從下方滑出，右下角有新增按鈕。
 - **到期提醒**：預設關閉，網站不會一打開就跟你要通知權限。在左下角或指令面板按「開啟到期提醒」並允許通知後，只要分頁開著，每 10 分鐘會檢查一次已逾期和 24 小時內到期的任務，同一件只提醒一次。
@@ -181,7 +193,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 | 今日焦點 `/focus` | 98／100／100／100 | 94／100／100／100 |
 | 看板 `/b/…`（範例任務） | 97／100／100／100 | 100／100／100／100 |
 
-量測方式：2026-12-03 用 Lighthouse 13.7.0（headless Chrome，預設的手機模擬與 `--preset=desktop`），對本機的正式版建置（`npm run build && npm run start`）測量；需要登入的頁面用一個新的試用帳號。正式網站的登入頁同日以手機模擬測得 99／100／100／100。今日焦點與看板的資料在瀏覽器端載入，所以效能分數略低於靜態頁面。這是當天的快照，之後改版不會自動更新。
+量測方式：2026-12-03 用 Lighthouse 13.7.0（headless Chrome，預設的手機模擬與 `--preset=desktop`），對本機的正式版建置（`npm run build && npm run start`）測量；需要登入的頁面用一個新的試用帳號。正式網站的登入頁同日以手機模擬測得 99／100／100／100。今日焦點與看板的資料在瀏覽器端載入，所以效能分數略低於靜態頁面。加入英文介面後（同日），用 `lang` cookie 分別設成 `zh-TW` 與 `en`，以同樣的方式重測登入頁與隱私權說明（手機）：四次都是 100／100／100／100，所以上表沒有另列英文。這是當天的快照，之後改版不會自動更新。
 
 為了這份分數修正的地方：側欄帳號按鈕的頭像加上 `aria-hidden`，讓按鈕的名稱只有一個；任務卡片標題的可點擊高度補到 24px 以上（版面不變）。
 
@@ -227,12 +239,21 @@ app/            頁面（(auth)/login、(app)/ 今日焦點與看板、privacy �
 src/server/     資料庫 schema、Better Auth 設定、各資源的 service（所有查詢都帶使用者 id）
 src/client/     Redux store、RTK Query、復原／重做、快捷鍵
 src/components/ 介面元件
-src/lib/        前後端共用的純函式（快速新增解析、日期、排序位置、輸入檢查）
+src/lib/        前後端共用的純函式（快速新增解析、日期、排序位置、輸入檢查）；src/lib/i18n/ 是中英字典與範例任務
 drizzle/        資料庫 migration
 test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 ```
 
 技術棧：Next.js 16.4.6（App Router）、React 19.3.1、TypeScript 5.9.3、Ant Design 6.7.2、SCSS、Redux Toolkit 2.15.0（RTK Query）、@hello-pangea/dnd 18.0.1、Better Auth 1.7.27、zod 4.6.7、Drizzle ORM 0.45.4、Neon（`@neondatabase/serverless` 1.2.1）、Vitest 5.1.1 + PGlite、Playwright 1.65.1。
+
+### 多語系
+
+- **語言只有兩種**：`zh-TW`（預設）與 `en`，型別 `Locale`（`src/lib/i18n/locale.ts`）。決定順序：`lang` cookie → `Accept-Language` → `zh-TW`；`proxy.ts` 看到 `?lang=` 就寫入 cookie 並 302 到去掉參數的網址。伺服器端用 `getLocale()`／`getServerMessages()`（`src/lib/i18n/server.ts`），API route 用 `localeFromHeaders(req.headers)`；用戶端用 `useT()`／`useLocale()`／`useSetLocale()`（`src/client/i18n.tsx`）。
+- **字典**：`src/lib/i18n/messages/zh-TW.ts` 是來源，`en.ts` 是翻譯；範例任務在 `src/lib/i18n/samples/`，用 `sampleTasks(locale)` 取。要新增一句畫面文字：先加到 `zh-TW.ts` 的對應區塊（需要帶變數的寫成函式），再在 `en.ts` 補英文，元件用 `t.區塊.key`，不要把中文或英文直接寫在元件裡。
+- **`Widen` 型別**：`Messages = Widen<typeof zhTW>`（`messages/index.ts`）把字面值放寬成 `string`、函式保留參數，`en` 以它為型別。少一個 key、多一個 key 或函式參數的型別不同，`npx tsc --noEmit` 都會失敗；函式參數的個數（參數比較少的函式仍能通過 tsc）則由 `test/i18n/messages.test.ts` 在執行期比對 `.length` 把關，同時也比對 key。
+- **防漏翻關卡**：`test/i18n/no-hardcoded-cjk.test.ts` 掃 `app/`、`src/` 與 `proxy.ts` 的程式碼（去掉註解後），出現中日韓文字就失敗並列出 `檔案:行號`；只有白名單裡的檔案可以含中文（中文字典、中文範例、中文隱私權說明、快速新增與日期的中文關鍵字、資料庫裡固定存中文的 `訪客`／`我的看板`）。新增畫面文字走字典就不會被擋。
+- **伺服器只回代碼**：API 的 `message` 一律英文，畫面上的文字由用戶端依 `code` 從字典取（見下方「資安設計」的「錯誤與匯入警告只傳代碼」）。
+- **分享預覽圖**：`app/layout.tsx` 的 `generateMetadata()` 依語言指向 `public/og-zh.png` 或 `public/og-en.png`（1200×630）。
 
 ### 資安設計（技術細節）
 
@@ -245,6 +266,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 - **匯入的成本上限。** 每筆任務最多 50 個前置任務（API 與匯入都適用，匯入多的會略過並警告）；循環檢查對整個檔案只做一次線性掃描；舊版 localStorage 匯入最多 100 個看板，超過回 413 `TOO_MANY_BOARDS`。
 - **GitHub Actions。** 只有兩個 workflow：`ci.yml`（唯讀權限、不使用任何密鑰）與 `daily-uptime.yml`。外部可控的值（分支名稱、commit 訊息等）一律不直接展開在 `run:` 指令裡。
 - **輸入檢查。** API 請求一律經過 zod 驗證並限制長度與數量；登入後的跳轉只接受站內路徑。email／密碼註冊與修改個人資料（含 Better Auth 內建的 `/api/auth/update-user`）時，名稱去頭尾空白後須為 1–60 字、email 最多 254 字元（僅 email／密碼註冊）、頭像只接受 `https://` 開頭且最多 2048 字元的網址（email／密碼註冊不收頭像）。GitHub／Google 建立的帳號名稱一樣截到 60 字，email 與頭像照 provider 提供的值儲存。
+- **錯誤與匯入警告只傳代碼。** API 錯誤一律是 `{ error: { code, message, details? } }`：`code` 只能是 `src/lib/apiErrorCodes.ts` 列出的值（打錯過不了 `tsc`），`message` 是給開發者與紀錄看的英文短句，不是給使用者看的文字（畫面上的錯誤與匯入警告由用戶端依 `code` 從字典 `errors`／`auth.errors`／`deleteAccount.errors`／`importWarnings` 取字，隨介面語言切換，不顯示伺服器的 `message`）；Better Auth 的名稱／頭像錯誤帶 `INVALID_NAME`／`INVALID_IMAGE`。匯入回應的 `warnings` 是 `{ code, row, limit? }` 物件（`row` 從 1 起算，`src/lib/importWarnings.ts`）。`test/serverMessages.test.ts` 掃描伺服器原始碼，確保錯誤訊息不含中日韓文字。新帳號（含試用帳號）自動建立的看板，以及舊資料匯入時沒有名稱的看板，名稱依當下請求的語言（`lang` cookie，其次 `Accept-Language`）：「我的看板」或 `My board`。
 - **安全標頭。** 所有回應都帶 `Content-Security-Policy`（`frame-ancestors 'none'`、`base-uri 'self'`、`form-action 'self'`、`object-src 'none'`）、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin` 與關閉相機／麥克風／定位等的 `Permissions-Policy`，不送 `X-Powered-By`（`next.config.ts`）。CSP 沒有限制 script／style 來源，因為 Next 的內嵌腳本和 Ant Design 的執行期樣式需要逐次請求的 nonce。
 - **跨站請求防護。** 自家 API 的 POST／PATCH／DELETE 若來自其他網站（`Sec-Fetch-Site` 不是 same-origin，或 `Origin` 與網站主機不同）一律回 403 `CROSS_ORIGIN`；請求內容必須是 `Content-Type: application/json`，否則回 415。這兩項加上 `SameSite=Lax` cookie，即使日後改用自訂網域也擋得住跨站偽造請求。
 - **匯出與刪除帳號。** `GET /api/export` 回傳登入者的名稱、email 與所有看板和任務（`format: "task-scheduler-account"`，`exportAccount`，`src/server/services/importExport.ts`），以附件下載。刪除走 Better Auth 的 `POST /api/auth/delete-user`：有密碼的帳號一定要帶正確的密碼，沒帶就由 `hooks.before` 回 400 `PASSWORD_REQUIRED`，不會退回「登入不久就免密碼」的規則；沒有密碼的 GitHub／Google 帳號只有在 session 建立 24 小時內才能刪除（否則 `SESSION_EXPIRED`）。session、帳號連結、看板、任務隨外鍵一起刪除，`afterDelete` 再清掉 `rate_limit` 裡 `user:<id>|*` 的計數（`src/server/auth.ts`）。
@@ -294,11 +316,11 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 
 ### 端對端測試
 
-`e2e/main-flow.spec.ts` 走完主要流程：快速新增 → 拖到進行中 → 詳細欄改優先級 → 刪除再復原 → 建第二個看板 → ⌘K 跳到另一個看板的任務 → 今日焦點 → 重新整理後資料仍在 → 全程沒有請求通知權限。`e2e/signup.spec.ts` 從登入頁的「註冊」分頁實際註冊，確認跳到 `/focus` 且側欄顯示新帳號名稱。
+`e2e/main-flow.spec.ts` 走完主要流程：快速新增 → 拖到進行中 → 詳細欄改優先級 → 刪除再復原 → 建第二個看板 → ⌘K 跳到另一個看板的任務 → 今日焦點 → 重新整理後資料仍在 → 全程沒有請求通知權限。`e2e/signup.spec.ts` 從登入頁的「註冊」分頁實際註冊，確認跳到 `/focus` 且側欄顯示新帳號名稱。`e2e/english.spec.ts` 走英文介面：`/login?lang=en` → 試用 → 範例任務 → 今日焦點與看板上沒有任何中日韓文字 → 用指令面板切回中文 →「結束試用」。中文的兩個 spec 把瀏覽器語言固定為 `zh-TW`（Playwright 預設是 en-US）。
 
 - 需要一個**測試專用的 Neon branch**，先套用 migration（`export DATABASE_URL=…` 後 `npm run db:migrate`），另需 `BETTER_AUTH_SECRET` 與 `BETTER_AUTH_URL=http://localhost:3000`。
 - 首次執行先安裝瀏覽器：`npx playwright install chromium`。
-- 沒有設定 `DATABASE_URL` 時整組測試會自動略過，`npm run test:e2e` 仍以 0 結束。每次執行都會在資料庫留下測試帳號，請只用在拋棄式的測試 branch。
+- 沒有設定 `DATABASE_URL` 時整組測試會自動略過，`npm run test:e2e` 仍以 0 結束。每次執行都會在資料庫留下測試帳號（`english.spec.ts` 用的試用帳號會自己結束），請只用在拋棄式的測試 branch。
 - 註冊每個 IP 每分鐘限 3 次，一次執行會用掉 2 次；一分鐘內重跑可能遇到 429。
 
 ### 部署到 Vercel

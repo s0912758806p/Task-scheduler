@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { MOBILE_QUERY } from '@/client/useMediaQuery';
 import { createToaster, UndoProvider } from '@/client/undo';
 import { BoardView } from '@/components/BoardView/BoardView';
@@ -61,7 +62,7 @@ afterEach(() => {
 
 function renderBoard(boardId = BOARD_ID) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   const ui = (id: string) => (
     <Provider store={store}>
       <UndoProvider toaster={toaster}>

@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { I18nProvider } from '@/client/i18n';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { setDataMenuOpen } from '@/client/uiSlice';
 import { createToaster, createUndoStack, UndoProvider } from '@/client/undo';
 import { DataMenu, downloadName } from '@/components/DataMenu/DataMenu';
@@ -12,7 +14,7 @@ import { installFetch, jsonResponse, route } from '../helpers/fetch';
 
 const MAIN = '3c7e1a52-0f4b-4d8e-9a61-7b2c5d8e4f10';
 let pathname = `/b/${MAIN}`;
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => ({ refresh: () => {} }) }));
 
 const boards: Board[] = [{ id: MAIN, name: '我的看板', position: 1024, createdAt: '2026-11-01T00:00:00.000Z', openCount: 0 }];
 
@@ -49,25 +51,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(locale?: 'en') {
   const toaster = createToaster();
   const stack = createUndoStack();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
   store.dispatch(setDataMenuOpen(true));
-  render(
+  const menu = (
     <Provider store={store}>
       <UndoProvider stack={stack} toaster={toaster}>
         <DataMenu />
       </UndoProvider>
-    </Provider>,
+    </Provider>
   );
+  render(locale ? <I18nProvider locale={locale}>{menu}</I18nProvider> : menu);
   return { toaster, stack, store };
 }
 
 function chooseFile(content: string) {
   const file = new File([content], 'board.json', { type: 'application/json' });
   Object.defineProperty(file, 'text', { value: async () => content });
-  const input = screen.getByLabelText('選擇要匯入的 JSON 檔案') as HTMLInputElement;
+  const input = screen.getByLabelText(/^(選擇要匯入的 JSON 檔案|Choose a JSON file to import)$/) as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
 }
 
@@ -100,7 +103,7 @@ describe('DataMenu', () => {
     expect(revokedAfterClickTask).toBe(0);
   });
 
-  it('toasts the server message when the export fails', async () => {
+  it('toasts the dictionary text when the export fails', async () => {
     installFetch((req) =>
       route(req) === 'GET /api/boards'
         ? jsonResponse(boards)
@@ -109,7 +112,7 @@ describe('DataMenu', () => {
     const { toaster } = setup();
     await screen.findByText('目前看板：「我的看板」');
     fireEvent.click(screen.getByRole('button', { name: '匯出目前看板' }));
-    await waitFor(() => expect(toaster.get()?.text).toBe('找不到看板'));
+    await waitFor(() => expect(toaster.get()?.text).toBe(zhTW.errors.codes.NOT_FOUND));
   });
 
   it('disables the board actions on /focus (no current board), but not 匯出全部資料', () => {
@@ -168,21 +171,73 @@ describe('DataMenu', () => {
   });
 
   it('lists the server warnings in a dialog', async () => {
-    importReply = { status: 200, body: { imported: ['n1'], replaced: [], warnings: ['第 2 筆：優先級超出範圍，已改為 2'] } };
+    importReply = { status: 200, body: { imported: ['n1'], replaced: [], warnings: [{ code: 'INVALID_PRIORITY', row: 2 }] } };
     setup();
     await screen.findByText('目前看板：「我的看板」');
     chooseFile('[]');
     fireEvent.click(await screen.findByRole('button', { name: /匯\s*入$/ }));
-    expect(await screen.findByText('第 2 筆：優先級超出範圍，已改為 2')).toBeTruthy();
+    expect(await screen.findByText('第 2 筆：優先級無效，已設為「中」')).toBeTruthy();
   });
 
-  it('toasts the server message on 413 and records no undo command', async () => {
+  it('words a CYCLE_DROPPED warning in Chinese by default', async () => {
+    importReply = { status: 200, body: { imported: ['n1'], replaced: [], warnings: [{ code: 'CYCLE_DROPPED', row: 3 }] } };
+    setup();
+    await screen.findByText('目前看板：「我的看板」');
+    chooseFile('[]');
+    fireEvent.click(await screen.findByRole('button', { name: /匯\s*入$/ }));
+    expect(await screen.findByText('第 3 筆：前置任務形成循環，已移除')).toBeTruthy();
+  });
+
+  it('words warnings in English inside an en provider, using `limit` where the text has one', async () => {
+    importReply = {
+      status: 200,
+      body: {
+        imported: ['n1'],
+        replaced: [],
+        warnings: [
+          { code: 'CYCLE_DROPPED', row: 3 },
+          { code: 'TAGS_TRUNCATED', row: 4, limit: 20 },
+        ],
+      },
+    };
+    setup('en');
+    await screen.findByText('Current board: “我的看板”');
+    chooseFile('[]');
+    fireEvent.click(await screen.findByRole('button', { name: /^Import$/ }));
+    expect(await screen.findByText('Row 3: a dependency formed a cycle and was removed')).toBeTruthy();
+    expect(screen.getByText('Row 4: more than 20 tags, the extra ones were skipped')).toBeTruthy();
+  });
+
+  it('words the whole dialog, confirmation, toast and undo label in English', async () => {
+    const { toaster, stack } = setup('en');
+    await screen.findByText('Current board: “我的看板”');
+    expect(screen.getByRole('dialog', { name: 'Import / Export' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export this board' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import file…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export all data' })).toBeTruthy();
+    chooseFile('[]');
+    expect(
+      await screen.findByText('Importing replaces the current tasks in “我的看板” (other boards are not affected). You can undo with ⌘Z.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await waitFor(() => expect(toaster.get()?.text).toBe('Imported 2 tasks'));
+    expect(stack.peek()?.label).toBe('Import “我的看板”');
+  });
+
+  it('en: a file that is not JSON toasts in English; nothing is sent', async () => {
+    const { toaster } = setup('en');
+    await screen.findByText('Current board: “我的看板”');
+    chooseFile('not json');
+    await waitFor(() => expect(toaster.get()?.text).toBe('This is not a valid JSON file'));
+  });
+
+  it('toasts the dictionary text for the 413 code and records no undo command', async () => {
     importReply = { status: 413, body: { error: { code: 'TOO_MANY_TASKS', message: '一次最多匯入 2,000 筆任務' } } };
     const { toaster, stack } = setup();
     await screen.findByText('目前看板：「我的看板」');
     chooseFile('[]');
     fireEvent.click(await screen.findByRole('button', { name: /匯\s*入$/ }));
-    await waitFor(() => expect(toaster.get()?.text).toBe('一次最多匯入 2,000 筆任務'));
+    await waitFor(() => expect(toaster.get()?.text).toBe(zhTW.errors.codes.TOO_MANY_TASKS));
     expect(stack.canUndo()).toBe(false);
   });
 

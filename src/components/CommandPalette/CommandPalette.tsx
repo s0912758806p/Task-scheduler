@@ -1,26 +1,31 @@
 'use client';
-// ⌘K command palette (spec §9 「⌘K 指令面板」): AntD Modal (no footer, 620 wide, top 120) opened by
-// uiSlice.paletteOpen. Two groups share one highlighted index: 「任務」 (every board's tasks, title or
+// ⌘K command palette (spec §9): texts come from the dictionary (`palette`), names below are the
+// zh-TW wording. AntD Modal (no footer, 620 wide, top 120) opened by
+// uiSlice.paletteOpen. Two groups share one highlighted index: tasks (「任務」, every board's tasks, title or
 // tag contains the query, case-insensitive; empty query → the 3 most recently updated, otherwise up to
-// 6; meta `<看板名> · <狀態>`) and 「動作」 (新增任務, 前往今日焦點, 切換主題, 匯入／匯出,
-// 開啟到期提醒, 復原, 切換到「<看板>」看板 per board; the query filters them by label).
+// 6; meta `<board name> · <status>`) and actions (「動作」: new task, go to Today, toggle theme,
+// import / export, enable due reminders, undo, switch language (id `switch-language`: setLocale to
+// the other locale; its language name is rendered in a <span lang=…>), switch to each board; the query filters them by label).
 // ↑/↓ move the highlight, hover moves it, Enter runs it, Esc is the Modal's own; keys of an IME
 // composition (isImeEnter, Safari's keyCode-229 Enter included) are ignored. Enter on a task opens
-// `/b/<boardId>?task=<id>`. No match at all → 「找不到「q」— 按 ↵ 直接建立成新任務」 and Enter creates
+// `/b/<boardId>?task=<id>`. No match at all → `palette.empty(q)` (「找不到「q」— 按 ↵ 直接建立成新任務」) and Enter creates
 // the task from parseQuickAdd(q, today) on the current board (/focus: the first board) and opens it.
-// 匯入／匯出 and 開啟到期提醒 call `onExportImport` (opens the DataMenu dialog, which offers 匯出全部資料
-// everywhere and the board actions on a board) / `onReminders` (enables due-date reminders); both work everywhere.
+// Import / export and enable-reminders call `onExportImport` (opens the DataMenu dialog, which offers
+// export-all-data everywhere and the board actions on a board) / `onReminders` (enables due-date reminders); both work everywhere.
 import { Modal } from 'antd';
 import { usePathname, useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useGetBoardsQuery, useGetTasksQuery } from '@/client/api';
-import { STATUS_LABEL, useTaskCommands } from '@/client/commands';
+import { useLocale, useSetLocale, useT } from '@/client/i18n';
+import { useTaskCommands } from '@/client/commands';
 import { useAppDispatch, useAppSelector } from '@/client/store';
 import { useThemePreference } from '@/client/theme';
 import { setPaletteOpen } from '@/client/uiSlice';
 import { useUndo } from '@/client/undo';
 import { useToday } from '@/client/useToday';
 import { isImeEnter } from '@/lib/ime';
+import { htmlLang, type Locale } from '@/lib/i18n/locale';
+import { LANGUAGE_NAMES } from '@/lib/i18n/messages';
 import { parseQuickAdd } from '@/lib/quickAddParser';
 import { nextTheme } from '@/lib/theme';
 import styles from './CommandPalette.module.scss';
@@ -28,6 +33,20 @@ import styles from './CommandPalette.module.scss';
 export interface CommandPaletteProps {
   onExportImport: () => void;
   onReminders: () => void;
+}
+
+/** The other language's name inside `label` wrapped in <span lang=…> (WCAG 3.1.2); text unchanged. */
+function withLangSpan(label: string, other: Locale): ReactNode {
+  const name = LANGUAGE_NAMES[other];
+  const at = label.indexOf(name);
+  if (at < 0) return label;
+  return (
+    <>
+      {label.slice(0, at)}
+      <span lang={htmlLang(other)}>{name}</span>
+      {label.slice(at + name.length)}
+    </>
+  );
 }
 
 interface Item {
@@ -45,6 +64,7 @@ const MAX_RESULTS = 6;
 export function CommandPalette(props: CommandPaletteProps) {
   const open = useAppSelector((s) => s.ui.paletteOpen);
   const dispatch = useAppDispatch();
+  const t = useT();
   return (
     <Modal
       open={open}
@@ -54,7 +74,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       style={{ top: 120 }}
       destroyOnHidden
       title={null}
-      aria-label="指令面板"
+      aria-label={t.palette.ariaLabel}
       onCancel={() => dispatch(setPaletteOpen(false))}
     >
       <PaletteBody {...props} />
@@ -63,6 +83,10 @@ export function CommandPalette(props: CommandPaletteProps) {
 }
 
 function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
+  const t = useT();
+  const locale = useLocale();
+  const otherLocale: Locale = locale === 'en' ? 'zh-TW' : 'en';
+  const setLocale = useSetLocale();
   const router = useRouter();
   const pathname = usePathname();
   const dispatch = useAppDispatch();
@@ -91,34 +115,40 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
     const sorted = [...tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const matched = needle
       ? sorted
-          .filter((t) => t.title.toLowerCase().includes(needle) || t.tags.some((g) => g.toLowerCase().includes(needle)))
+          .filter((task) => task.title.toLowerCase().includes(needle) || task.tags.some((g) => g.toLowerCase().includes(needle)))
           .slice(0, MAX_RESULTS)
       : sorted.slice(0, RECENT);
-    const taskItems: Item[] = matched.map((t) => ({
-      id: `task-${t.id}`,
+    const taskItems: Item[] = matched.map((task) => ({
+      id: `task-${task.id}`,
       group: 'task',
-      label: t.title,
-      meta: `${boardName.get(t.boardId) ?? ''} · ${STATUS_LABEL[t.status]}`,
-      run: () => go(`/b/${t.boardId}?task=${t.id}`),
+      label: task.title,
+      meta: `${boardName.get(task.boardId) ?? ''} · ${t.status[task.status]}`,
+      run: () => go(`/b/${task.boardId}?task=${task.id}`),
     }));
 
     const actions: Item[] = [
-      { id: 'a-new', group: 'action', label: '新增任務', run: () => { close(); router.push('?task=new', { scroll: false }); } },
-      { id: 'a-focus', group: 'action', label: '前往今日焦點', run: () => go('/focus') },
-      { id: 'a-theme', group: 'action', label: '切換主題', run: () => { close(); setPref(nextTheme(pref)); } },
-      { id: 'a-xfer', group: 'action', label: '匯入／匯出', run: () => { close(); onExportImport(); } },
-      { id: 'a-remind', group: 'action', label: '開啟到期提醒', run: () => { close(); onReminders(); } },
-      { id: 'a-undo', group: 'action', label: '復原', disabled: !canUndo, run: () => { close(); void undo(); } },
+      { id: 'a-new', group: 'action', label: t.palette.newTask, run: () => { close(); router.push('?task=new', { scroll: false }); } },
+      { id: 'a-focus', group: 'action', label: t.palette.goFocus, run: () => go('/focus') },
+      { id: 'a-theme', group: 'action', label: t.palette.toggleTheme, run: () => { close(); setPref(nextTheme(pref)); } },
+      { id: 'a-xfer', group: 'action', label: t.palette.importExport, run: () => { close(); onExportImport(); } },
+      { id: 'a-remind', group: 'action', label: t.palette.enableReminders, run: () => { close(); onReminders(); } },
+      { id: 'a-undo', group: 'action', label: t.palette.undo, disabled: !canUndo, run: () => { close(); void undo(); } },
+      {
+        id: 'switch-language',
+        group: 'action',
+        label: t.palette.switchLanguage,
+        run: () => { close(); setLocale(locale === 'en' ? 'zh-TW' : 'en'); },
+      },
       ...boards.map<Item>((b) => ({
         id: `a-board-${b.id}`,
         group: 'action',
-        label: `切換到「${b.name}」看板`,
+        label: t.palette.switchToBoard(b.name),
         run: () => go(`/b/${b.id}`),
       })),
     ];
     const actionItems = needle ? actions.filter((a) => a.label.toLowerCase().includes(needle)) : actions;
     return [...taskItems, ...actionItems];
-  }, [tasks, boards, q, pref, canUndo, undo, setPref, router, dispatch, onExportImport, onReminders]);
+  }, [tasks, boards, q, pref, canUndo, undo, setPref, router, dispatch, onExportImport, onReminders, t, locale, setLocale]);
 
   const highlighted = Math.min(active, Math.max(items.length - 1, 0));
 
@@ -153,8 +183,8 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
   }
 
   const groups = [
-    { title: '任務', items: items.filter((i) => i.group === 'task') },
-    { title: '動作', items: items.filter((i) => i.group === 'action') },
+    { title: t.palette.tasks, items: items.filter((i) => i.group === 'task') },
+    { title: t.palette.actions, items: items.filter((i) => i.group === 'action') },
   ];
 
   return (
@@ -162,8 +192,8 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
       <input
         autoFocus
         className={styles.input}
-        placeholder="搜尋任務、看板，或輸入指令…"
-        aria-label="搜尋任務、看板，或輸入指令…"
+        placeholder={t.palette.placeholder}
+        aria-label={t.palette.placeholder}
         role="combobox"
         aria-expanded="true"
         aria-controls="palette-list"
@@ -175,8 +205,8 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
         }}
         onKeyDown={onKeyDown}
       />
-      <div className={styles.list} id="palette-list" role="listbox" aria-label="結果">
-        {items.length === 0 && q && <p className={styles.empty}>{`找不到「${q}」— 按 ↵ 直接建立成新任務`}</p>}
+      <div className={styles.list} id="palette-list" role="listbox" aria-label={t.palette.results}>
+        {items.length === 0 && q && <p className={styles.empty}>{t.palette.empty(q)}</p>}
         {groups.map(
           (g) =>
             g.items.length > 0 && (
@@ -197,7 +227,7 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
                       onMouseMove={() => setActive(index)}
                       onClick={() => !item.disabled && item.run()}
                     >
-                      <span className={styles.label}>{item.label}</span>
+                      <span className={styles.label}>{item.id === 'switch-language' ? withLangSpan(item.label, otherLocale) : item.label}</span>
                       {item.meta && <span className={styles.meta}>{item.meta}</span>}
                     </div>
                   );

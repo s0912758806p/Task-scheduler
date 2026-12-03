@@ -22,17 +22,22 @@
 //   The user.create.before hook trims the name: email sign-ups with a blank or over-60-character
 //   name are rejected (400), OAuth users are repaired instead (normalizeUserName). Email sign-ups
 //   also have their image forced to null (the client's value is ignored) and are rejected with
-//   400 INVALID_EMAIL 「email 格式不正確」 when the email is over 254 characters.
+//   400 INVALID_EMAIL "Invalid email" (Better Auth's own code and text) when the email is over 254
+//   characters. A rejected name is 400 INVALID_NAME.
 //   The user.update.before hook (checkUserUpdate) applies the same rules to later writes: on
 //   /update-user (the signed-in user's own profile endpoint) a name that is blank or over 60
 //   characters after trimming, or an image that is not null / an https:// URL of at most 2048
-//   characters, is rejected with 400; on any other path (Better Auth's own writes, e.g. an OAuth
-//   sign-in) nothing is rejected — the name is trimmed and cut to 60, a blank name or a bad image
-//   is left out so the stored value stays. Every newly created user gets an empty 「我的看板」 via
-//   the user.create.after hook; the nextCookies() plugin (must stay last) lets server
-//   actions/components set session cookies.
+//   characters, is rejected with 400 INVALID_NAME / INVALID_IMAGE; on any other path (Better
+//   Auth's own writes, e.g. an OAuth sign-in) nothing is rejected — the name is trimmed and cut
+//   to 60, a blank name or a bad image is left out so the stored value stays.
+//   Every newly created user (guests too) gets an empty default board via the user.create.after
+//   hook, named for the sign-up request's language (localeFromHeaders on the hook context's
+//   headers — lang cookie, then Accept-Language; no headers → zh-TW): 「我的看板」 or "My board"
+//   (services/boards.ts DEFAULT_BOARD_NAMES). The nextCookies() plugin (must stay last) lets
+//   server actions/components set session cookies.
+//   Every error message here is short English for developers and logs, not UI copy.
 //   Deleting an account (POST /delete-user, user.deleteUser.enabled): an account with a password
-//   must send it — without one the hooks.before guard answers 400 PASSWORD_REQUIRED 「請輸入密碼」
+//   must send it — without one the hooks.before guard answers 400 PASSWORD_REQUIRED
 //   (Better Auth alone would accept any session under a day old), a wrong one 400
 //   INVALID_PASSWORD. An account without a password (GitHub/Google only) relies on Better Auth's
 //   freshness check: its session must be under a day old, else 400 SESSION_EXPIRED. Boards, tasks,
@@ -60,6 +65,7 @@ import { nextCookies } from 'better-auth/next-js';
 import { anonymous } from 'better-auth/plugins';
 import { like } from 'drizzle-orm';
 import { headers } from 'next/headers';
+import { localeFromHeaders } from '@/lib/i18n/locale';
 import { getDb, type DB } from '@/server/db';
 import * as schema from '@/server/db/schema';
 import { ApiError } from '@/server/errors';
@@ -93,8 +99,8 @@ export function getEnabledSocialProviders(env: NodeJS.ProcessEnv): SocialProvide
 const MAX_NAME_LENGTH = 60;
 const MAX_EMAIL_LENGTH = 254;
 const MAX_IMAGE_LENGTH = 2048;
-const NAME_ERROR = '名稱需為 1 到 60 個字';
-const IMAGE_ERROR = '頭像網址需為 https:// 開頭，最多 2048 個字元';
+const NAME_ERROR = 'Name must be 1 to 60 characters';
+const IMAGE_ERROR = 'Image must be an https:// URL of at most 2048 characters';
 
 /**
  * Trims a new user's name. Email sign-up: blank or over 60 characters → null (the caller
@@ -137,11 +143,11 @@ async function checkUserUpdate(
   if (user.name !== undefined) {
     const trimmed = typeof user.name === 'string' ? user.name.trim() : '';
     if (trimmed.length > 0 && trimmed.length <= MAX_NAME_LENGTH) data.name = trimmed;
-    else if (strict) throw new APIError('BAD_REQUEST', { message: NAME_ERROR });
+    else if (strict) throw new APIError('BAD_REQUEST', { code: 'INVALID_NAME', message: NAME_ERROR });
     else data.name = trimmed.length > 0 ? trimmed.slice(0, MAX_NAME_LENGTH) : undefined;
   }
   if (user.image !== undefined && !isAllowedImage(user.image)) {
-    if (strict) throw new APIError('BAD_REQUEST', { message: IMAGE_ERROR });
+    if (strict) throw new APIError('BAD_REQUEST', { code: 'INVALID_IMAGE', message: IMAGE_ERROR });
     data.image = undefined;
   }
   return { data };
@@ -200,7 +206,7 @@ export function buildAuthOptions(env: NodeJS.ProcessEnv, db: DB): BetterAuthOpti
         if (!session) return; // the endpoint itself answers 401
         const credential = await ctx.context.internalAdapter.findCredentialAccount(session.user.id);
         if (credential?.password) {
-          throw new APIError('BAD_REQUEST', { code: 'PASSWORD_REQUIRED', message: '請輸入密碼' });
+          throw new APIError('BAD_REQUEST', { code: 'PASSWORD_REQUIRED', message: 'Password required' });
         }
       }),
     },
@@ -210,17 +216,19 @@ export function buildAuthOptions(env: NodeJS.ProcessEnv, db: DB): BetterAuthOpti
           before: async (user, ctx) => {
             const isEmailSignUp = ctx?.path === '/sign-up/email';
             const name = normalizeUserName(user.name, user.email, isEmailSignUp);
-            if (name === null) throw new APIError('BAD_REQUEST', { message: NAME_ERROR });
+            if (name === null) throw new APIError('BAD_REQUEST', { code: 'INVALID_NAME', message: NAME_ERROR });
             if (!isEmailSignUp) return { data: { ...user, name } };
             // Same code and text as Better Auth's own bad-email error (the login page maps it).
             if (user.email.length > MAX_EMAIL_LENGTH) {
-              throw new APIError('BAD_REQUEST', { code: 'INVALID_EMAIL', message: 'email 格式不正確' });
+              throw new APIError('BAD_REQUEST', { code: 'INVALID_EMAIL', message: 'Invalid email' });
             }
             // The sign-up form never sends an image; never store one a client made up.
             return { data: { ...user, name, image: null } };
           },
-          after: async (user) => {
-            await ensureDefaultBoard(db, user.id);
+          after: async (user, ctx) => {
+            const requestHeaders = ctx?.headers ?? ctx?.request?.headers;
+            const locale = requestHeaders ? localeFromHeaders(requestHeaders) : 'zh-TW';
+            await ensureDefaultBoard(db, user.id, locale);
             if ((user as { isAnonymous?: boolean | null }).isAnonymous) await purgeExpiredGuests(db);
           },
         },
@@ -258,6 +266,6 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSessionUser();
-  if (!user) throw new ApiError(401, 'UNAUTHENTICATED', '請先登入');
+  if (!user) throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in required');
   return user;
 }

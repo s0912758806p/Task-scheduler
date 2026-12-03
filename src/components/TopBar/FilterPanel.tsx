@@ -1,88 +1,88 @@
 'use client';
-// Content of the top bar's 篩選 popover: 優先級, 到期範圍, 標籤 (the board's tags, all must match),
+// Content of the top bar's 篩選 popover (texts from the dictionary section `filters`): 優先級, 到期範圍, 標籤 (the board's tags, all must match),
 // 搜尋 (title, description and tags). Every field writes uiSlice.filters through setFilters; 清除
 // resets them with clearFilters. The search input carries aria-label 「搜尋任務」 and the
 // `data-search-input` attribute and takes focus when the panel mounts (the popover is destroyed on
 // hide, so every open focuses it — see TopBar / uiSlice.setFilterOpen).
 import { Input, Select } from 'antd';
+import { useT } from '@/client/i18n';
 import { useAppDispatch, useAppSelector } from '@/client/store';
 import { clearFilters, setFilters } from '@/client/uiSlice';
 import type { TaskFilters } from '@/lib/taskQueries';
 import type { Priority } from '@/lib/types';
 import styles from './TopBar.module.scss';
 
-const PRIORITY_OPTIONS = [
-  { value: 'all', label: '全部' },
-  { value: 0, label: '緊急' },
-  { value: 1, label: '高' },
-  { value: 2, label: '中' },
-  { value: 3, label: '低' },
-];
-
-const DUE_OPTIONS: { value: TaskFilters['dueRange']; label: string }[] = [
-  { value: 'all', label: '全部' },
-  { value: 'overdue', label: '已逾期' },
-  { value: 'today', label: '今天到期' },
-  { value: 'week', label: '7 天內' },
-  { value: 'future', label: '7 天以後' },
-];
-
 export function FilterPanel({ tags }: { tags: string[] }) {
+  const t = useT();
+  const priorityOptions = [
+    { value: 'all', label: t.filters.all },
+    { value: 0, label: t.priority.urgent },
+    { value: 1, label: t.priority.high },
+    { value: 2, label: t.priority.medium },
+    { value: 3, label: t.priority.low },
+  ];
+  const dueOptions: { value: TaskFilters['dueRange']; label: string }[] = [
+    { value: 'all', label: t.filters.all },
+    { value: 'overdue', label: t.filters.overdue },
+    { value: 'today', label: t.filters.today },
+    { value: 'week', label: t.filters.week },
+    { value: 'future', label: t.filters.future },
+  ];
   const dispatch = useAppDispatch();
   const filters = useAppSelector((s) => s.ui.filters);
 
   return (
     <div className={styles.filterPanel}>
       <label className={styles.field}>
-        <span className={styles.fieldLabel}>搜尋</span>
+        <span className={styles.fieldLabel}>{t.filters.search}</span>
         <Input
-          aria-label="搜尋任務"
+          aria-label={t.filters.searchAria}
           data-search-input=""
           autoFocus
           allowClear
-          placeholder="標題、描述或標籤"
+          placeholder={t.filters.searchPlaceholder}
           value={filters.search}
           onChange={(e) => dispatch(setFilters({ search: e.target.value }))}
         />
       </label>
       <div className={styles.field}>
         <span className={styles.fieldLabel} id="filter-priority">
-          優先級
+          {t.filters.priority}
         </span>
         <Select
           aria-labelledby="filter-priority"
-          options={PRIORITY_OPTIONS}
+          options={priorityOptions}
           value={filters.priority ?? 'all'}
           onChange={(v: Priority | 'all') => dispatch(setFilters({ priority: v === 'all' ? null : v }))}
         />
       </div>
       <div className={styles.field}>
         <span className={styles.fieldLabel} id="filter-due">
-          到期範圍
+          {t.filters.dueRange}
         </span>
         <Select
           aria-labelledby="filter-due"
-          options={DUE_OPTIONS}
+          options={dueOptions}
           value={filters.dueRange}
           onChange={(v) => dispatch(setFilters({ dueRange: v }))}
         />
       </div>
       <div className={styles.field}>
         <span className={styles.fieldLabel} id="filter-tags">
-          標籤
+          {t.filters.tags}
         </span>
         <Select
           aria-labelledby="filter-tags"
           mode="multiple"
           allowClear
-          placeholder={tags.length === 0 ? '這個看板還沒有標籤' : '選擇標籤'}
+          placeholder={tags.length === 0 ? t.filters.noTags : t.filters.pickTags}
           options={tags.map((t) => ({ value: t, label: `#${t}` }))}
           value={filters.tags}
           onChange={(v: string[]) => dispatch(setFilters({ tags: v }))}
         />
       </div>
       <button type="button" className={styles.clearFilters} onClick={() => dispatch(clearFilters())}>
-        清除篩選
+        {t.filters.clear}
       </button>
     </div>
   );

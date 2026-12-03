@@ -12,13 +12,16 @@
 //   and restarts its 6-second auto-hide timer. Framework-free so the RTK Query layer can post
 //   error toasts through the same channel (store extra argument, see src/client/store.ts).
 // - UndoProvider / useUndo(): React binding. useUndo().undo() / redo() run the stack and report
-//   failures in the toast: 404 → 「無法復原：任務已不存在」 (redo: 「無法重做：任務已不存在」);
-//   other HTTP errors were already toasted by the API layer; non-HTTP errors → 「無法復原」.
-//   On success the toast says 「已復原：<label>」 / 「已重做：<label>」; an empty side does nothing.
-//   showToast(text, true) binds the toast's 復原 to the command now on top of the stack; toast.
+//   failures in the toast (texts: dictionary `undo`, current locale via useT): 404 → undoGone /
+//   redoGone (zh 「無法復原：任務已不存在」); other HTTP errors were already toasted by the API layer;
+//   non-HTTP errors → cannotUndo / cannotRedo. On success the toast says undone(label) /
+//   redone(label) (zh 「已復原：<label>」); an empty side does nothing. Command labels are worded
+//   by whoever pushes the command.
+//   showToast(text, true) binds the toast's Undo button to the command now on top of the stack; toast.
 //   undoable stays true only while that command is still on top (a later silent push, e.g. a
 //   quick-add, withdraws the offer), and undoToast() undoes exactly that command or nothing.
 //   ⌘Z (undo()) always undoes the current top.
+import { useT } from '@/client/i18n';
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 export interface Command {
@@ -107,13 +110,13 @@ export function createUndoStack(limit = 30): UndoStack {
   };
 }
 
-/** What the toast shows: `undoable` = 復原 is offered (its command is still the undo-stack top). */
+/** What the toast shows: `undoable` = the Undo button is offered (its command is still the undo-stack top). */
 export interface Toast {
   text: string;
   undoable: boolean;
 }
 
-/** Toaster state: the text and the command its 復原 button undoes (null = no 復原). */
+/** Toaster state: the text and the command its Undo button undoes (null = no Undo button). */
 export interface ToastState {
   text: string;
   command: Command | null;
@@ -172,6 +175,7 @@ export function useUndo() {
   const ctx = useContext(UndoContext);
   if (!ctx) throw new Error('useUndo must be used inside <UndoProvider>');
   const { stack, toaster } = ctx;
+  const t = useT().undo;
   const canUndo = useSyncExternalStore(stack.subscribe, stack.canUndo, stack.canUndo);
   const canRedo = useSyncExternalStore(stack.subscribe, stack.canRedo, stack.canRedo);
   const top = useSyncExternalStore(stack.subscribe, stack.peek, stack.peek);
@@ -180,33 +184,32 @@ export function useUndo() {
   // Functions depend only on the stack and toaster, so they keep their identity across toasts.
   const actions = useMemo(() => {
     async function run(kind: 'undo' | 'redo', expected?: Command) {
-      const verb = kind === 'undo' ? '復原' : '重做';
       try {
         const ran = kind === 'undo' ? await stack.undo(expected) : await stack.redo();
-        if (ran) toaster.show(`已${verb}：${ran.label}`);
+        if (ran) toaster.show((kind === 'undo' ? t.undone : t.redone)(ran.label));
       } catch (err) {
         const status = httpStatus(err);
-        if (status === 404) toaster.show(`無法${verb}：任務已不存在`);
-        else if (status === null) toaster.show(`無法${verb}`);
-        // Other HTTP errors: the API layer already showed the server's message.
+        if (status === 404) toaster.show(kind === 'undo' ? t.undoGone : t.redoGone);
+        else if (status === null) toaster.show(kind === 'undo' ? t.cannotUndo : t.cannotRedo);
+        // Other HTTP errors: the API layer already toasted dictionary text for the error code.
       }
     }
     return {
       push: stack.push,
       undo: () => run('undo'),
       redo: () => run('redo'),
-      /** undoable → 復原 is bound to the command now on top of the stack (pushed just before). */
+      /** undoable → Undo is bound to the command now on top of the stack (pushed just before). */
       showToast: (text: string, undoable = false) =>
         toaster.show(text, undoable ? (stack.peek() ?? null) : null),
       hideToast: toaster.hide,
-      /** The toast's 復原: undoes the toast's own command, and only while it is still on top. */
+      /** The toast's Undo: undoes the toast's own command, and only while it is still on top. */
       undoToast: () => {
         const command = toaster.get()?.command;
         toaster.hide();
         return command ? run('undo', command) : Promise.resolve();
       },
     };
-  }, [stack, toaster]);
+  }, [stack, toaster, t]);
 
   return useMemo(() => {
     const toast: Toast | null = current && {

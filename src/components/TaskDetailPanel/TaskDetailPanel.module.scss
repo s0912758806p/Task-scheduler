@@ -52,13 +52,14 @@
 
 .segment {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--text-2);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap; // English labels ("In progress") must not wrap inside the 28px button
   cursor: pointer;
 
   &[aria-pressed='true'] {

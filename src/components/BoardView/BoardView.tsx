@@ -17,7 +17,8 @@
 //   snaps back and the toast says 「「<標題>」還在等待前置任務完成」. When sort ≠ 手動 the source
 //   column refuses drops while dragging (no same-column reorder) and a cross-column drop lands at
 //   the top of the target column's manual order. Screen-reader announcements and the drag-handle
-//   instructions are in Chinese (已拿起 / 移到<欄>第 N 個位置 / 已放下 / 已取消移動).
+//   instructions come from the dictionary (`board.drag*`; zh 已拿起 / 移到<欄>第 N 個位置 / 已放下 /
+//   已取消移動). All other texts are dictionary entries too (`board`, `status`).
 // - Phones (useMediaQuery(MOBILE_QUERY), < 768px): a segmented control (role tablist, 「待處理 N」「進行中 N」
 //   「已完成 N」, N = visible count after filters) shows one static column at a time (no drag and drop;
 //   status changes via 「→」 and the detail panel); the selected status is component state, reset to
@@ -36,7 +37,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useGetBoardsQuery, useGetTasksQuery } from '@/client/api';
-import { STATUS_LABEL, useTaskCommands } from '@/client/commands';
+import { useTaskCommands } from '@/client/commands';
+import { useT } from '@/client/i18n';
 import { useAppDispatch, useAppSelector } from '@/client/store';
 import { setSelected, toggleSelected } from '@/client/uiSlice';
 import { MOBILE_QUERY, useMediaQuery } from '@/client/useMediaQuery';
@@ -66,6 +68,7 @@ export function BoardView({ boardId }: { boardId: string }) {
   const selectedIds = useAppSelector((s) => s.ui.selectedIds);
   const boardsQuery = useGetBoardsQuery();
   const tasksQuery = useGetTasksQuery();
+  const t = useT();
   const cmds = useTaskCommands();
   const { showToast } = useUndo();
   const today = useToday();
@@ -105,16 +108,16 @@ export function BoardView({ boardId }: { boardId: string }) {
   if (!boardsQuery.data || !allTasks) {
     // A failed background refetch keeps showing the cached board; only a first load can fail here.
     if (boardsQuery.isError || tasksQuery.isError) {
-      return <p className={styles.message}>無法載入資料，請重新整理頁面再試一次。</p>;
+      return <p className={styles.message}>{t.board.loadFailed}</p>;
     }
     return <BoardSkeleton />;
   }
   if (!board) {
     return (
       <div className={styles.notFound}>
-        <h1 className={styles.notFoundTitle}>找不到這個看板</h1>
+        <h1 className={styles.notFoundTitle}>{t.board.notFoundTitle}</h1>
         <Link href="/focus" className={styles.link}>
-          回到今日焦點
+          {t.board.backToFocus}
         </Link>
       </div>
     );
@@ -144,18 +147,18 @@ export function BoardView({ boardId }: { boardId: string }) {
     if (await cmds.batchRemove(selectedIds)) dispatch(setSelected([]));
   }
 
-  // Screen-reader announcements in Chinese (the library's defaults are English).
+  // Screen-reader announcements from the dictionary (the library's defaults are English).
   const titleOf = (id: string) => byId.get(id)?.title ?? '';
 
   function onDragStart(start: DragStart, provided: ResponderProvided) {
     setDragSource(start.source.droppableId as TaskStatus);
-    provided.announce(`已拿起「${titleOf(start.draggableId)}」`);
+    provided.announce(t.board.dragLifted(titleOf(start.draggableId)));
   }
 
   function onDragUpdate(update: DragUpdate, provided: ResponderProvided) {
     const d = update.destination;
     provided.announce(
-      d ? `移到${STATUS_LABEL[d.droppableId as TaskStatus]}第 ${d.index + 1} 個位置` : '目前不在可放下的欄位上',
+      d ? t.board.dragMoved(t.status[d.droppableId as TaskStatus], d.index + 1) : t.board.dragOutside,
     );
   }
 
@@ -163,7 +166,7 @@ export function BoardView({ boardId }: { boardId: string }) {
     setDragSource(null);
     const task = byId.get(draggableId);
     if (!destination || !task) {
-      provided.announce(`已取消移動「${titleOf(draggableId)}」`);
+      provided.announce(t.board.dragCancelled(titleOf(draggableId)));
       return;
     }
     const action = resolveDrop({
@@ -177,12 +180,12 @@ export function BoardView({ boardId }: { boardId: string }) {
       byId,
     });
     if (action.kind === 'blocked') {
-      const text = `「${task.title}」還在等待前置任務完成`;
+      const text = t.board.blocked(task.title);
       showToast(text);
       provided.announce(text);
       return;
     }
-    provided.announce(`已放下「${task.title}」`);
+    provided.announce(t.board.dragDropped(task.title));
     if (action.kind === 'move') void cmds.move(task, action.status, action.position, action.insertAfterId);
   }
 
@@ -222,22 +225,22 @@ export function BoardView({ boardId }: { boardId: string }) {
 
       {boardTasks.length === 0 && (
         <div className={styles.emptyBoard}>
-          <p className={styles.emptyTitle}>這個看板還沒有任務</p>
-          <p className={styles.emptyText}>在任一欄的快速新增輸入標題後按 Enter，或先載入範例任務看看。</p>
+          <p className={styles.emptyTitle}>{t.board.emptyTitle}</p>
+          <p className={styles.emptyText}>{t.board.emptyText}</p>
           <button
             type="button"
             className={styles.sampleButton}
             disabled={loadingSamples}
             onClick={() => void loadSamples()}
           >
-            載入範例任務
+            {t.board.loadSamples}
           </button>
         </div>
       )}
 
       {mobile ? (
         <>
-          <div role="tablist" aria-label="任務狀態" className={styles.tabs}>
+          <div role="tablist" aria-label={t.board.statusTabs} className={styles.tabs}>
             {STATUSES.map((status) => (
               <button
                 key={status}
@@ -249,7 +252,7 @@ export function BoardView({ boardId }: { boardId: string }) {
                 className={styles.tab}
                 onClick={() => setMobileStatus(status)}
               >
-                <span className={styles.tabInner}>{`${STATUS_LABEL[status]} ${columns[status].length}`}</span>
+                <span className={styles.tabInner}>{`${t.status[status]} ${columns[status].length}`}</span>
               </button>
             ))}
           </div>
@@ -259,7 +262,7 @@ export function BoardView({ boardId }: { boardId: string }) {
           <button
             type="button"
             className={styles.fab}
-            aria-label="新增任務"
+            aria-label={t.board.newTask}
             onClick={() => router.push('?task=new', { scroll: false })}
           >
             <IconPlus size={24} />
@@ -270,7 +273,7 @@ export function BoardView({ boardId }: { boardId: string }) {
           onDragStart={onDragStart}
           onDragUpdate={onDragUpdate}
           onDragEnd={onDragEnd}
-          dragHandleUsageInstructions="按空白鍵拿起卡片，用方向鍵移動，再按空白鍵放下；按 Esc 取消。"
+          dragHandleUsageInstructions={t.board.dragInstructions}
         >
           <div className={styles.columns}>{STATUSES.map((status) => renderColumn(status, false))}</div>
         </DragDropContext>
@@ -280,8 +283,9 @@ export function BoardView({ boardId }: { boardId: string }) {
 }
 
 function BoardSkeleton() {
+  const t = useT();
   return (
-    <div className={styles.board} aria-busy="true" aria-label="載入中">
+    <div className={styles.board} aria-busy="true" aria-label={t.board.loading}>
       <div className={styles.skeletonTitle} />
       <div className={styles.skeletonStrip} />
       <div className={styles.columns}>

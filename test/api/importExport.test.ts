@@ -52,7 +52,8 @@ afterEach(() => {
 const exp = (id: string) => call(exportRoute, { method: 'GET', url: `/api/boards/${id}/export`, params: { id } });
 const imp = (id: string, body: unknown) =>
   call(importRoute, { method: 'POST', url: `/api/boards/${id}/import`, params: { id }, body });
-const local = (body: unknown) => call(localRoute, { method: 'POST', url: '/api/import/local', body });
+const local = (body: unknown, headers?: Record<string, string>) =>
+  call(localRoute, { method: 'POST', url: '/api/import/local', body, headers });
 
 async function seed(boardId: string, rows: Array<Partial<typeof tasks.$inferInsert> & { title: string }>) {
   const out: string[] = [];
@@ -107,7 +108,7 @@ describe('export everything', () => {
     await seed(y, [{ title: 'Y 二', dependsOn: [y1] }, { title: 'Y 已刪', deletedAt: new Date() }]);
     await h.db.insert(tasks).values({ userId: b.id, boardId: bBoard, title: 'B 的任務', position: 1024 });
 
-    const res = await exportAllRoute();
+    const res = await exportAllRoute(new Request('http://localhost/api/export'));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect(res.headers.get('content-disposition')).toMatch(
@@ -124,14 +125,25 @@ describe('export everything', () => {
 
   it('each board entry imports into a board as it is', async () => {
     await seed(y, [{ title: 'Y 一' }, { title: 'Y 二' }]);
-    const file = exportAccountFile.parse(JSON.parse(await (await exportAllRoute()).text()));
+    const file = exportAccountFile.parse(JSON.parse(await (await exportAllRoute(new Request('http://localhost/api/export'))).text()));
     const res = await imp(x, { timeZone: TZ, file: file.boards[1] });
     expect(res.status).toBe(200);
     expect((await live(x)).map((t) => t.title).sort()).toEqual(['Y 一', 'Y 二']);
   });
 
+  it('a user with no board yet gets the default board named for the request language', async () => {
+    const c = await seedUser(h.db);
+    loginAs(c);
+    const en = await call(exportAllRoute, { method: 'GET', url: '/api/export', headers: { 'accept-language': 'en' } });
+    expect(en.body.boards.map((bf: { board: { name: string } }) => bf.board.name)).toEqual(['My board']);
+    const d = await seedUser(h.db);
+    loginAs(d);
+    const zh = await call(exportAllRoute, { method: 'GET', url: '/api/export' });
+    expect(zh.body.boards.map((bf: { board: { name: string } }) => bf.board.name)).toEqual(['我的看板']);
+  });
+
   it('401 when signed out', async () => {
-    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', '請先登入'));
+    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', 'Sign in required'));
     const res = await call(exportAllRoute, { method: 'GET', url: '/api/export' });
     expect(res.status).toBe(401);
   });
@@ -200,8 +212,8 @@ describe('import into a board', () => {
       ],
     });
     expect(r.body.warnings).toEqual([
-      '第 2 筆：前置任務形成循環，已移除',
-      '第 3 筆：前置任務形成循環，已移除',
+      { code: 'CYCLE_DROPPED', row: 2 },
+      { code: 'CYCLE_DROPPED', row: 3 },
     ]);
     const rows = await live(x);
     expect(rows.find((t) => t.title === 'A')!.dependsOn).toHaveLength(1);
@@ -214,7 +226,6 @@ describe('import into a board', () => {
     const r = await imp(x, { timeZone: TZ, file: Array.from({ length: 2001 }, (_, i) => row(i)) });
     expect(r.status).toBe(413);
     expect(r.body.error.code).toBe('TOO_MANY_TASKS');
-    expect(r.body.error.message).toBe('一次最多匯入 2,000 筆任務');
     const ok = await imp(x, { timeZone: TZ, file: Array.from({ length: 2000 }, (_, i) => row(i)) });
     expect(ok.status).toBe(200);
     expect(ok.body.imported).toHaveLength(2000);
@@ -228,7 +239,7 @@ describe('import into a board', () => {
 
   it('401 when signed out', async () => {
     const { ApiError } = await import('@/server/errors');
-    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', '請先登入'));
+    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', 'Sign in required'));
     expect((await imp(x, { timeZone: TZ, file: [] })).status).toBe(401);
     expect((await exp(x)).status).toBe(401);
     expect((await local({ timeZone: TZ })).status).toBe(401);
@@ -273,6 +284,20 @@ describe('import local', () => {
     const r = await local({ timeZone: TZ, boards: legacyBoards, tasks: legacyTasks });
     expect(await h.db.select().from(boards).where(eq(boards.userId, a.id))).toHaveLength(4);
     expect(r.body.boards).toHaveLength(2);
+  });
+
+  it('names a legacy board without a name after the request language', async () => {
+    const tasksOnly = [{ id: 1, title: 'one', status: 'todo', priority: 2 }];
+    const en = await local({ timeZone: TZ, boards: null, tasks: tasksOnly }, { 'accept-language': 'en-US,en;q=0.9' });
+    expect(en.status).toBe(200);
+    expect(en.body.boards.map((bd: { name: string }) => bd.name)).toEqual(['My board']);
+    const zh = await local({ timeZone: TZ, boards: null, tasks: tasksOnly });
+    expect(zh.body.boards.map((bd: { name: string }) => bd.name)).toEqual(['我的看板']);
+  });
+
+  it('reports row warnings as { code, row } objects', async () => {
+    const r = await local({ timeZone: TZ, boards: legacyBoards, tasks: [{ id: 9, status: 'todo', priority: 2 }] });
+    expect(r.body.warnings).toEqual([{ code: 'MISSING_TITLE', row: 1 }]);
   });
 
   it('413 over 2,000 tasks; 400 bad time zone', async () => {
