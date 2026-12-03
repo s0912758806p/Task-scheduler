@@ -26,7 +26,7 @@ import { useGetBoardsQuery, useGetTasksQuery } from "@/client/api";
 import { useTaskCommands } from "@/client/commands";
 import { useToday } from "@/client/useToday";
 import { IconCheck, IconLock } from "@/components/icons";
-import { relativeDue, weekdayLabel } from "@/lib/dates";
+import { formatLongDate, relativeDue } from "@/lib/dates";
 import {
   completedWithin,
   focusGroups,
@@ -38,11 +38,6 @@ import type { Task } from "@/lib/types";
 import styles from "./FocusView.module.scss";
 
 const PRIORITY_NAME = ["緊急", "高", "中", "低"];
-
-function dateLine(today: string): string {
-  const [, m, d] = today.split("-").map(Number);
-  return `${m}月${d}日 星期${weekdayLabel(today).slice(1)}`;
-}
 
 export function FocusView() {
   const router = useRouter();
@@ -131,7 +126,7 @@ export function FocusView() {
     return (
       <div className={styles.page}>
         <header className={styles.header}>
-          <p className={styles.date}>{dateLine(today)}</p>
+          <p className={styles.date}>{formatLongDate(today)}</p>
           <h1 className={styles.heading}>從這裡開始</h1>
         </header>
         <section className={`${styles.card} ${styles.guide}`} aria-label="開始使用">
@@ -235,7 +230,7 @@ export function FocusView() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.date}>{dateLine(today)}</p>
+        <p className={styles.date}>{formatLongDate(today)}</p>
         <h1 className={styles.heading}>{`今天有 ${urgentCount} 件事需要你`}</h1>
         <p className={styles.subtitle}>
           {urgentCount === 0
