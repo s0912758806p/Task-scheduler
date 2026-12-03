@@ -11,7 +11,7 @@
 
 > 想看技術面，直接跳到[技術亮點](#技術亮點)與[架構](#架構)。
 >
-> 截圖說明：操作示範、手機版與登入頁在本機用試用帳號與內建的範例任務拍攝（2026-12-03）；其餘畫面在本機用示範帳號拍攝（2026-11-26）。都不含任何真實使用者的資料。
+> 截圖說明：操作示範、手機版與登入頁在本機用試用帳號與內建的範例任務拍攝（2026-12-03，登入頁同日重拍以加入「隱私權說明」連結）；其餘畫面在本機用示範帳號拍攝（2026-11-26）。都不含任何真實使用者的資料。
 
 ## English summary
 
@@ -25,18 +25,20 @@ A kanban task manager with a cross-board **Today** view that groups everything o
   - Dependency-cycle checks: a DFS from the new edge on edit, and a single linear pass over a whole imported file.
   - Rate limits stored in Postgres, so they hold across serverless instances.
   - Per-user data isolation on every query, zod validation, same-origin + JSON checks against CSRF, and security headers.
+- **Your data:** export the whole account as one JSON file, delete the account yourself (password-confirmed), and a plain-language [privacy page](https://task-scheduler-rouge-gr925.vercel.app/privacy).
+- **Lighthouse:** 100 in accessibility, best practices and SEO on every page; performance 94–100 (see [Lighthouse 分數](#lighthouse-分數)).
 - **Monitoring:** a daily GitHub Action probes production and logs the result to [`docs/uptime.md`](docs/uptime.md).
 
 ## 開始使用
 
-<img src="./docs/screenshot-login.png" alt="登入頁：最上方是「不註冊，直接試用」按鈕，下面是登入／註冊兩個分頁，註冊需要填名稱、Email、密碼與確認密碼" width="320" align="right">
+<img src="./docs/screenshot-login.png" alt="登入頁：最上方是「不註冊，直接試用」按鈕，下面是登入／註冊兩個分頁，註冊需要填名稱、Email、密碼與確認密碼，最下方是「隱私權說明」連結" width="320" align="right">
 
 1. 打開上面的網站入口，會看到登入頁。
    **只想先看看？** 按最上面的「不註冊，直接試用」，會立刻建立一個試用帳號並放好一組範例任務，可以直接拖曳、編輯、刪除。試用帳號和裡面的資料會在 24 小時後自動刪除；畫面上方的「註冊正式帳號」可以隨時改註冊（試用資料不會帶過去）。
 2. **第一次使用**：切到「註冊」分頁，填名稱、Email、密碼（8 到 128 個字元），再輸入一次密碼確認，按「註冊」。
 3. 註冊完會直接登入並進到「今日焦點」。系統已經幫你建好一個「我的看板」；還沒有任何任務時，「今日焦點」會說明這頁的用途，並提供「載入範例任務」和「前往看板」兩個按鈕。
 4. 點左側的「我的看板」。看板是空的時候可以按「載入範例任務」先看看效果，或直接在任一欄頂端輸入任務標題、按 Enter 新增。
-5. **之後再來**：在「登入」分頁輸入 Email 和密碼即可。要登出，點左下角你的名稱，選「登出」。
+5. **之後再來**：在「登入」分頁輸入 Email 和密碼即可。要登出，點左下角你的名稱，選「登出」；同一個選單裡也有「隱私權說明」和「刪除帳號…」。
 
 登入頁如果有出現「使用 GitHub 登入」或「使用 Google 登入」按鈕，也可以直接用那個帳號登入；沒有出現就表示目前網站沒有開放這種方式。
 
@@ -84,14 +86,15 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 ![指令面板：輸入「API」後列出符合的任務「撰寫 API 規格文件」](./docs/screenshot-palette.png)
 
-按 `⌘K`（Windows 用 `Ctrl+K`）或點左上角搜尋框，可以搜尋所有看板的任務並直接跳過去，也能執行常用動作：新增任務、前往今日焦點、切換看板或主題、匯出／匯入、開啟到期提醒、復原。找不到符合的任務時按 Enter，會用你輸入的文字新增一個任務。
+按 `⌘K`（Windows 用 `Ctrl+K`）或點左上角搜尋框，可以搜尋所有看板的任務並直接跳過去，也能執行常用動作：新增任務、前往今日焦點、切換看板或主題、匯入／匯出、開啟到期提醒、復原。找不到符合的任務時按 Enter，會用你輸入的文字新增一個任務。
 
 ### 其他功能
 
 - **深色模式**：左下角可切換淺色／深色／跟隨系統。
 - **手機**：側欄收進左上角選單、復原／重做在頂列右側、看板一次顯示一欄（用上方分頁切換）、任務詳細內容從下方滑出，右下角有新增按鈕。
 - **到期提醒**：預設關閉，網站不會一打開就跟你要通知權限。在左下角或指令面板按「開啟到期提醒」並允許通知後，只要分頁開著，每 10 分鐘會檢查一次已逾期和 24 小時內到期的任務，同一件只提醒一次。
-- **匯出／匯入**：左下角「匯入／匯出」可以把目前看板存成 JSON 檔備份。匯入時**只會取代目前這個看板**的任務，其他看板不受影響，匯入後也能用 `⌘Z` 復原。
+- **匯入／匯出**：左下角「匯入／匯出」可以把目前看板存成 JSON 檔備份，或按「匯出全部資料」把帳號名稱、email、所有看板與任務存成一個檔案（在今日焦點也能用）。匯入只接受單一看板的檔案，而且**只會取代目前這個看板**的任務，其他看板不受影響，匯入後也能用 `⌘Z` 復原。
+- **刪除帳號**：點左下角你的名稱 →「刪除帳號…」。用 email＋密碼註冊的帳號要輸入密碼，用 GitHub／Google 登入的帳號要輸入「刪除」兩個字確認。帳號、所有看板與任務會立即永久刪除，無法復原，所以對話框裡有「先下載全部資料」的連結。試用帳號沒有這個選項，改用「結束試用」。
 - **舊版資料搬家**：如果你用過舊版（資料存在瀏覽器裡的那一版），登入後頁面上方會詢問要不要匯入。按「略過」也不會刪掉舊資料。
 
 ### 快捷鍵
@@ -133,6 +136,12 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 **出現「這個 email 已經用另一種方式註冊過……」？**
 代表這個 email 之前用另一種方式（例如 email＋密碼）註冊過，請改用當初的方式登入。如果你**從來沒有**用這個 email 註冊過，可能是別人搶先用了你的 email，請聯絡網站管理者處理。
 
+**怎麼把資料全部帶走，或刪除帳號？**
+「匯入／匯出」→「匯出全部資料」會下載一個包含所有看板與任務的 JSON 檔。刪除帳號在左下角你名稱的選單裡（見上方[其他功能](#其他功能)）。網站存了哪些資料、存多久，寫在[隱私權說明](https://task-scheduler-rouge-gr925.vercel.app/privacy)。
+
+**刪除帳號時出現「為了安全，請先登出再重新登入」？**
+用 GitHub／Google 登入的帳號沒有密碼可以確認，所以只允許在登入 24 小時內刪除。登出再登入一次，就可以刪除。
+
 **我的資料別人看得到嗎？**
 看不到。每個帳號的看板和任務完全分開，只有你登入後才看得到自己的資料。
 
@@ -146,6 +155,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 - **試用帳號會自動清除**：試用帳號和它的資料在 24 小時後刪除，不會一直留在網站上。
 - **防暴力破解與濫用**：登入、註冊與建立試用帳號都有嘗試次數限制；新增、修改和匯入也有每分鐘次數與每個帳號的數量上限（見上方常見問題）。
 - **帳號不會被亂合併**：只有兩邊都確認過的同一個 email，才會把 GitHub 和 Google 登入視為同一人；用 email＋密碼註冊的帳號不會被自動合併。
+- **資料隨時帶走、隨時刪除**：可以一次匯出所有資料，也可以自己刪除帳號；刪除後帳號、看板、任務與登入紀錄都會立即刪除。完整說明見[隱私權說明](https://task-scheduler-rouge-gr925.vercel.app/privacy)（不放廣告、不做追蹤）。
 - **發現安全問題？** 請私下聯絡作者，不要開公開的 issue。
 
 ---
@@ -161,6 +171,19 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 - **試用帳號不需要排程。** 用 Better Auth 的 `anonymous` 外掛建立試用帳號；每建立一個新的，就順手刪掉超過 24 小時的舊帳號，看板與任務隨外鍵一起刪除（`src/server/services/guests.ts`）。
 - **資安補強。** 每個查詢都以登入者 id 篩選、所有輸入經 zod 驗證、寫入請求必須同源且是 JSON（擋跨站偽造請求）、加上安全標頭、錯誤日誌不記使用者資料。細節見下方的[資安設計](#資安設計技術細節)。
 - **測試不需要外部資料庫。** API 測試用 PGlite（在記憶體裡跑的 Postgres）執行真正的 SQL 與 migration；Playwright 端對端測試走完主要流程；CI 在每個 pull request 跑型別檢查、lint、測試與建置。
+
+## Lighthouse 分數
+
+| 頁面 | 手機（效能／無障礙／最佳做法／SEO） | 桌面 |
+|------|------|------|
+| 登入頁 `/login` | 100／100／100／100 | 100／100／100／100 |
+| 隱私權說明 `/privacy` | 100／100／100／100 | 100／100／100／100 |
+| 今日焦點 `/focus` | 98／100／100／100 | 94／100／100／100 |
+| 看板 `/b/…`（範例任務） | 97／100／100／100 | 100／100／100／100 |
+
+量測方式：2026-12-03 用 Lighthouse 13.7.0（headless Chrome，預設的手機模擬與 `--preset=desktop`），對本機的正式版建置（`npm run build && npm run start`）測量；需要登入的頁面用一個新的試用帳號。正式網站的登入頁同日以手機模擬測得 99／100／100／100。今日焦點與看板的資料在瀏覽器端載入，所以效能分數略低於靜態頁面。這是當天的快照，之後改版不會自動更新。
+
+為了這份分數修正的地方：側欄帳號按鈕的頭像加上 `aria-hidden`，讓按鈕的名稱只有一個；任務卡片標題的可點擊高度補到 24px 以上（版面不變）。
 
 ## 給開發者
 
@@ -200,7 +223,7 @@ flowchart LR
 ```
 
 ```
-app/            頁面（(auth)/login、(app)/ 今日焦點與看板）與 API（app/api/*）
+app/            頁面（(auth)/login、(app)/ 今日焦點與看板、privacy 隱私權說明）與 API（app/api/*）
 src/server/     資料庫 schema、Better Auth 設定、各資源的 service（所有查詢都帶使用者 id）
 src/client/     Redux store、RTK Query、復原／重做、快捷鍵
 src/components/ 介面元件
@@ -224,6 +247,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 - **輸入檢查。** API 請求一律經過 zod 驗證並限制長度與數量；登入後的跳轉只接受站內路徑。email／密碼註冊與修改個人資料（含 Better Auth 內建的 `/api/auth/update-user`）時，名稱去頭尾空白後須為 1–60 字、email 最多 254 字元（僅 email／密碼註冊）、頭像只接受 `https://` 開頭且最多 2048 字元的網址（email／密碼註冊不收頭像）。GitHub／Google 建立的帳號名稱一樣截到 60 字，email 與頭像照 provider 提供的值儲存。
 - **安全標頭。** 所有回應都帶 `Content-Security-Policy`（`frame-ancestors 'none'`、`base-uri 'self'`、`form-action 'self'`、`object-src 'none'`）、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin` 與關閉相機／麥克風／定位等的 `Permissions-Policy`，不送 `X-Powered-By`（`next.config.ts`）。CSP 沒有限制 script／style 來源，因為 Next 的內嵌腳本和 Ant Design 的執行期樣式需要逐次請求的 nonce。
 - **跨站請求防護。** 自家 API 的 POST／PATCH／DELETE 若來自其他網站（`Sec-Fetch-Site` 不是 same-origin，或 `Origin` 與網站主機不同）一律回 403 `CROSS_ORIGIN`；請求內容必須是 `Content-Type: application/json`，否則回 415。這兩項加上 `SameSite=Lax` cookie，即使日後改用自訂網域也擋得住跨站偽造請求。
+- **匯出與刪除帳號。** `GET /api/export` 回傳登入者的名稱、email 與所有看板和任務（`format: "task-scheduler-account"`，`exportAccount`，`src/server/services/importExport.ts`），以附件下載。刪除走 Better Auth 的 `POST /api/auth/delete-user`：有密碼的帳號一定要帶正確的密碼，沒帶就由 `hooks.before` 回 400 `PASSWORD_REQUIRED`，不會退回「登入不久就免密碼」的規則；沒有密碼的 GitHub／Google 帳號只有在 session 建立 24 小時內才能刪除（否則 `SESSION_EXPIRED`）。session、帳號連結、看板、任務隨外鍵一起刪除，`afterDelete` 再清掉 `rate_limit` 裡 `user:<id>|*` 的計數（`src/server/auth.ts`）。
 - **日誌不記使用者資料。** 伺服器錯誤只記錯誤類型、SQL 本身與呼叫堆疊，不記查詢參數（任務標題等）。
 - **預覽部署受保護。** Vercel 的 Preview 網址開啟部署保護，只有專案成員能看；Preview 與 Production 使用不同的資料庫。
 

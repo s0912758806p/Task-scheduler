@@ -33,6 +33,11 @@ beforeEach(() => {
     if (r === 'GET /api/boards') return jsonResponse(boards);
     if (r === 'GET /api/tasks') return jsonResponse([]);
     if (r === `GET /api/boards/${MAIN}/export`) return new Response('{"format":"task-scheduler"}', { headers: exportHeaders });
+    if (r === 'GET /api/export') {
+      return new Response('{"format":"task-scheduler-account"}', {
+        headers: { 'Content-Disposition': 'attachment; filename="task-scheduler-2026-12-03.json"' },
+      });
+    }
     sent.push({ route: r, body: await req.json() });
     if (r === `POST /api/boards/${MAIN}/import`) return jsonResponse(importReply.body, importReply.status);
     return jsonResponse({ updated: [], skipped: [] });
@@ -107,11 +112,24 @@ describe('DataMenu', () => {
     await waitFor(() => expect(toaster.get()?.text).toBe('找不到看板'));
   });
 
-  it('disables both actions on /focus (no current board)', () => {
+  it('disables the board actions on /focus (no current board), but not 匯出全部資料', () => {
     pathname = '/focus';
     setup();
     expect((screen.getByRole('button', { name: '匯出目前看板' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '匯入檔案…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '匯出全部資料' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('匯出全部資料 downloads GET /api/export under the server file name', async () => {
+    pathname = '/focus';
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:all'), revokeObjectURL: vi.fn() }));
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: '匯出全部資料' }));
+    await waitFor(() => expect(downloads).toEqual(['task-scheduler-2026-12-03.json']));
   });
 
   it('confirms, imports with the time zone, and pushes one undo command (restore replaced, delete imported)', async () => {

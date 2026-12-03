@@ -1,0 +1,63 @@
+// 隱私權說明: one readable column (max 680px) on the app background, using the design tokens.
+.page {
+  min-height: 100vh;
+  padding: 48px 16px 64px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.article {
+  max-width: 680px;
+  margin: 0 auto;
+  font-size: 15px;
+  line-height: 1.75;
+
+  h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 650;
+  }
+
+  h2 {
+    margin: 32px 0 8px;
+    font-size: 18px;
+    font-weight: 650;
+  }
+
+  p {
+    margin: 0 0 12px;
+    color: var(--text-2);
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--text-2);
+  }
+
+  li + li {
+    margin-top: 6px;
+  }
+
+  strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  // Underlined: inside running text a link must not rely on colour alone.
+  a {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .meta {
+    margin: 4px 0 20px;
+    color: var(--text-3);
+    font-size: 13px;
+  }
+
+  .back {
+    margin-top: 40px;
+  }
+}

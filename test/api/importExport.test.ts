@@ -3,11 +3,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { requireUser } from '@/server/auth';
 import type { DB } from '@/server/db';
 import { boards, tasks, user } from '@/server/db/schema';
-import { exportV2 } from '@/lib/validation';
+import { exportAccountFile, exportV2 } from '@/lib/validation';
+import { ApiError } from '@/server/errors';
 import { ensureDefaultBoard } from '@/server/services/boards';
 import { closeTestDb, createTestDb, seedUser } from '../helpers/db';
 import { call } from '../helpers/route';
 import { GET as exportRoute } from '../../app/api/boards/[id]/export/route';
+import { GET as exportAllRoute } from '../../app/api/export/route';
 import { POST as importRoute } from '../../app/api/boards/[id]/import/route';
 import { POST as localRoute } from '../../app/api/import/local/route';
 
@@ -95,6 +97,43 @@ describe('export', () => {
 
   it("404 for someone else's board", async () => {
     expect((await exp(bBoard)).status).toBe(404);
+  });
+});
+
+describe('export everything', () => {
+  it('one file with the account and every board (board order, live tasks only), as a download', async () => {
+    await seed(x, [{ title: 'X 待辦' }, { title: 'X 完成', status: 'done', completedAt: new Date() }]);
+    const [y1] = await seed(y, [{ title: 'Y 一' }]);
+    await seed(y, [{ title: 'Y 二', dependsOn: [y1] }, { title: 'Y 已刪', deletedAt: new Date() }]);
+    await h.db.insert(tasks).values({ userId: b.id, boardId: bBoard, title: 'B 的任務', position: 1024 });
+
+    const res = await exportAllRoute();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toMatch(
+      /^attachment; filename="task-scheduler-\d{4}-\d{2}-\d{2}\.json"$/,
+    );
+    const file = exportAccountFile.parse(JSON.parse(await res.text()));
+    expect(file.account).toEqual({ name: 'x', email: a.email });
+    expect(file.boards.map((bf) => bf.board.name)).toEqual(['我的看板', 'Y 看板']);
+    expect(file.boards[0].tasks.map((t) => t.title)).toEqual(['X 待辦', 'X 完成']);
+    expect(file.boards[1].tasks.map((t) => t.title)).toEqual(['Y 一', 'Y 二']);
+    expect(file.boards[1].tasks[1].dependsOn).toEqual([y1]);
+    expect(JSON.stringify(file)).not.toContain('B 的任務');
+  });
+
+  it('each board entry imports into a board as it is', async () => {
+    await seed(y, [{ title: 'Y 一' }, { title: 'Y 二' }]);
+    const file = exportAccountFile.parse(JSON.parse(await (await exportAllRoute()).text()));
+    const res = await imp(x, { timeZone: TZ, file: file.boards[1] });
+    expect(res.status).toBe(200);
+    expect((await live(x)).map((t) => t.title).sort()).toEqual(['Y 一', 'Y 二']);
+  });
+
+  it('401 when signed out', async () => {
+    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', '請先登入'));
+    const res = await call(exportAllRoute, { method: 'GET', url: '/api/export' });
+    expect(res.status).toBe(401);
   });
 });
 

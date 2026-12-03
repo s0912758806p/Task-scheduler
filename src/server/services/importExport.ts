@@ -3,6 +3,9 @@
 // - exportBoard: v2 file of the board's non-deleted tasks, ordered by status column (todo,
 //   in-progress, done) then position, so a v2 import (which uses file order) reproduces the board.
 //   dependsOn only lists ids that are part of the file.
+// - exportAccount: everything the user owns in one file (format 'task-scheduler-account' v1):
+//   account { name, email, image? } plus one v2 board file per board in sidebar order (each entry
+//   imports into a board as it is). No password hash, sessions or linked OAuth accounts.
 // - importBoard: one transaction with the board row locked. The board's live tasks are soft-deleted
 //   (their ids come back as `replaced`, for undo), the file's tasks are inserted with new ids,
 //   positions per status column in file order (POSITION_STEP spacing), completedAt from the file
@@ -21,7 +24,8 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { normalizeImportFile, normalizeLocalStorage, type ImportTask } from '@/lib/legacy';
 import { POSITION_STEP } from '@/lib/position';
 import type { Board, TaskStatus } from '@/lib/types';
-import type { ExportV2 } from '@/lib/validation';
+import type { ExportAccountFile, ExportV2 } from '@/lib/validation';
+import type { SessionUser } from '@/server/auth';
 import type { DB } from '@/server/db';
 import { boards, tasks } from '@/server/db/schema';
 import { ApiError } from '@/server/errors';
@@ -83,6 +87,27 @@ export async function exportBoard(db: DB, userId: string, boardId: string): Prom
     .select()
     .from(tasks)
     .where(and(eq(tasks.boardId, boardId), eq(tasks.userId, userId), isNull(tasks.deletedAt)));
+  return toBoardFile(board.name, rows, new Date().toISOString());
+}
+
+/** Everything the user owns: account (name, email, image) plus one v2 board file per board. */
+export async function exportAccount(db: DB, user: SessionUser): Promise<ExportAccountFile> {
+  const list = await listBoards(db, user.id);
+  const rows = await db.select().from(tasks).where(and(eq(tasks.userId, user.id), isNull(tasks.deletedAt)));
+  const byBoard = new Map<string, (typeof rows)[number][]>();
+  for (const row of rows) byBoard.set(row.boardId, [...(byBoard.get(row.boardId) ?? []), row]);
+  const exportedAt = new Date().toISOString();
+  return {
+    format: 'task-scheduler-account',
+    version: 1,
+    exportedAt,
+    account: { name: user.name, email: user.email, ...(user.image ? { image: user.image } : {}) },
+    boards: list.map((b) => toBoardFile(b.name, byBoard.get(b.id) ?? [], exportedAt)),
+  };
+}
+
+/** v2 file for one board's live rows, ordered by status column then position. */
+function toBoardFile(name: string, rows: Array<typeof tasks.$inferSelect>, exportedAt: string): ExportV2 {
   const list = rows.map(toApiTask);
   const ids = new Set(list.map((t) => t.id));
   list.sort(
@@ -94,8 +119,8 @@ export async function exportBoard(db: DB, userId: string, boardId: string): Prom
   return {
     format: 'task-scheduler',
     version: 2,
-    exportedAt: new Date().toISOString(),
-    board: { name: board.name },
+    exportedAt,
+    board: { name },
     tasks: list.map((t) => ({
       id: t.id,
       title: t.title,

@@ -31,6 +31,13 @@
 //   is left out so the stored value stays. Every newly created user gets an empty 「我的看板」 via
 //   the user.create.after hook; the nextCookies() plugin (must stay last) lets server
 //   actions/components set session cookies.
+//   Deleting an account (POST /delete-user, user.deleteUser.enabled): an account with a password
+//   must send it — without one the hooks.before guard answers 400 PASSWORD_REQUIRED 「請輸入密碼」
+//   (Better Auth alone would accept any session under a day old), a wrong one 400
+//   INVALID_PASSWORD. An account without a password (GitHub/Google only) relies on Better Auth's
+//   freshness check: its session must be under a day old, else 400 SESSION_EXPIRED. Boards, tasks,
+//   sessions and linked accounts go with the user row (foreign keys); afterDelete also drops the
+//   user's own rate_limit rows (key "user:<id>|…").
 // - getEnabledSocialProviders(env): the configured OAuth providers, github first; the login page
 //   uses it to decide which buttons to show.
 // - normalizeUserName(name, email, isEmailSignUp): the create-time name rule above.
@@ -48,9 +55,10 @@ import {
   type User,
 } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { anonymous } from 'better-auth/plugins';
+import { like } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { getDb, type DB } from '@/server/db';
 import * as schema from '@/server/db/schema';
@@ -176,6 +184,25 @@ export function buildAuthOptions(env: NodeJS.ProcessEnv, db: DB): BetterAuthOpti
         '/sign-up/email': { window: 60, max: 3 },
         '/sign-in/anonymous': { window: 60, max: 3 },
       },
+    },
+    user: {
+      deleteUser: {
+        enabled: true,
+        afterDelete: async (deleted) => {
+          await db.delete(schema.rateLimit).where(like(schema.rateLimit.key, `user:${deleted.id}|%`));
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/delete-user' || ctx.body?.password || ctx.body?.token) return;
+        const session = await getSessionFromCtx(ctx);
+        if (!session) return; // the endpoint itself answers 401
+        const credential = await ctx.context.internalAdapter.findCredentialAccount(session.user.id);
+        if (credential?.password) {
+          throw new APIError('BAD_REQUEST', { code: 'PASSWORD_REQUIRED', message: '請輸入密碼' });
+        }
+      }),
     },
     databaseHooks: {
       user: {

@@ -92,6 +92,11 @@ describe('/login', () => {
     expect(await redirectTarget('/login?next=/login')).toBe('/focus'); // no redirect loop
   });
 
+  it('links to the privacy page', async () => {
+    await renderPage();
+    expect(screen.getByRole('link', { name: '隱私權說明' }).getAttribute('href')).toBe('/privacy');
+  });
+
   it('shows no error by default', async () => {
     await renderPage();
     expect(screen.queryByRole('alert')).toBeNull();
