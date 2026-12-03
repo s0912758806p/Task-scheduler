@@ -2,14 +2,14 @@
 // ⌘K command palette (spec §9 「⌘K 指令面板」): AntD Modal (no footer, 620 wide, top 120) opened by
 // uiSlice.paletteOpen. Two groups share one highlighted index: 「任務」 (every board's tasks, title or
 // tag contains the query, case-insensitive; empty query → the 3 most recently updated, otherwise up to
-// 6; meta `<看板名> · <狀態>`) and 「動作」 (新增任務, 前往今日焦點, 切換主題, 匯出／匯入目前看板,
+// 6; meta `<看板名> · <狀態>`) and 「動作」 (新增任務, 前往今日焦點, 切換主題, 匯入／匯出,
 // 開啟到期提醒, 復原, 切換到「<看板>」看板 per board; the query filters them by label).
 // ↑/↓ move the highlight, hover moves it, Enter runs it, Esc is the Modal's own; keys of an IME
 // composition (isImeEnter, Safari's keyCode-229 Enter included) are ignored. Enter on a task opens
 // `/b/<boardId>?task=<id>`. No match at all → 「找不到「q」— 按 ↵ 直接建立成新任務」 and Enter creates
 // the task from parseQuickAdd(q, today) on the current board (/focus: the first board) and opens it.
-// 匯出／匯入目前看板 and 開啟到期提醒 call `onExportImport` (opens the DataMenu dialog; disabled on /focus, which has no current
-// board) / `onReminders` (enables due-date reminders; works everywhere).
+// 匯入／匯出 and 開啟到期提醒 call `onExportImport` (opens the DataMenu dialog, which offers 匯出全部資料
+// everywhere and the board actions on a board) / `onReminders` (enables due-date reminders); both work everywhere.
 import { Modal } from 'antd';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
@@ -102,12 +102,11 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
       run: () => go(`/b/${t.boardId}?task=${t.id}`),
     }));
 
-    const noBoard = currentBoardId === null;
     const actions: Item[] = [
       { id: 'a-new', group: 'action', label: '新增任務', run: () => { close(); router.push('?task=new', { scroll: false }); } },
       { id: 'a-focus', group: 'action', label: '前往今日焦點', run: () => go('/focus') },
       { id: 'a-theme', group: 'action', label: '切換主題', run: () => { close(); setPref(nextTheme(pref)); } },
-      { id: 'a-xfer', group: 'action', label: '匯出／匯入目前看板', disabled: noBoard, run: () => { close(); onExportImport(); } },
+      { id: 'a-xfer', group: 'action', label: '匯入／匯出', run: () => { close(); onExportImport(); } },
       { id: 'a-remind', group: 'action', label: '開啟到期提醒', run: () => { close(); onReminders(); } },
       { id: 'a-undo', group: 'action', label: '復原', disabled: !canUndo, run: () => { close(); void undo(); } },
       ...boards.map<Item>((b) => ({
@@ -119,7 +118,7 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
     ];
     const actionItems = needle ? actions.filter((a) => a.label.toLowerCase().includes(needle)) : actions;
     return [...taskItems, ...actionItems];
-  }, [tasks, boards, q, currentBoardId, pref, canUndo, undo, setPref, router, dispatch, onExportImport, onReminders]);
+  }, [tasks, boards, q, pref, canUndo, undo, setPref, router, dispatch, onExportImport, onReminders]);
 
   const highlighted = Math.min(active, Math.max(items.length - 1, 0));
 

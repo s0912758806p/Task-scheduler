@@ -121,8 +121,10 @@
 .title {
   display: block;
   width: 100%;
-  margin: 0;
-  padding: 0;
+  // 2px above and below (taken back by the margin) make the click target ≥ 24px tall (WCAG 2.5.8)
+  // without moving anything.
+  margin: -2px 0;
+  padding: 2px 0;
   border: 0;
   background: transparent;
   color: var(--text);

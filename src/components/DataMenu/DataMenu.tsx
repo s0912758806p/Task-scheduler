@@ -1,11 +1,13 @@
 'use client';
 // 匯入／匯出 dialog (spec §7), mounted once by AppShell and opened through uiSlice.dataMenuOpen by
 // the Sidebar button and the command palette action (one implementation). Works on the board in the
-// URL (/b/<id>); on /focus there is no current board and both buttons are disabled.
+// URL (/b/<id>); on /focus there is no current board and both board buttons are disabled.
 // - 匯出: GET /api/boards/:id/export → blob → object URL → <a download>, named by the server's
 //   Content-Disposition (RFC 5987 filename* preferred, then filename), else board-YYYY-MM-DD.json.
 //   The object URL is revoked in a later task (setTimeout 0), after the download has started. A
 //   failed request toasts the server's message.
+// - 匯出全部資料 (always enabled): GET /api/export, downloaded the same way
+//   (task-scheduler-YYYY-MM-DD.json) — every board and the account in one file.
 // - 匯入: pick a .json file → confirm 「匯入會取代「<看板>」目前的任務（其他看板不受影響）。可用 ⌘Z 復原。」
 //   → POST /api/boards/:id/import with the browser time zone. One undo command: undo = batch restore
 //   `replaced` then batch delete `imported`; redo = batch delete `replaced` then batch restore
@@ -51,11 +53,11 @@ export function DataMenu() {
   const board = boards.find((b) => b.id === boardId) ?? null;
   const close = () => dispatch(setDataMenuOpen(false));
 
-  async function exportCurrent() {
-    if (!board) return;
+  /** GET `url` and save the response as a file (name from Content-Disposition, else `fallback`). */
+  async function download(url: string, fallback: string) {
     close();
     try {
-      const res = await fetch(`/api/boards/${board.id}/export`);
+      const res = await fetch(url);
       if (res.status === 401) {
         // A full page load on purpose, as in the API layer's 401 handling.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -67,15 +69,15 @@ export function DataMenu() {
         return;
       }
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url;
-      link.download = downloadName(res.headers.get('Content-Disposition')) ?? `board-${todayISO()}.json`;
+      link.href = objectUrl;
+      link.download = downloadName(res.headers.get('Content-Disposition')) ?? fallback;
       document.body.appendChild(link);
       link.click();
       link.remove();
       // Not synchronously: some browsers start the download after click() returns.
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch {
       showToast('無法連線到伺服器，請檢查網路後再試');
     }
@@ -153,13 +155,28 @@ export function DataMenu() {
   return (
     <>
       <Modal open={open} title="匯入／匯出" footer={null} onCancel={close}>
-        <p className={styles.note}>{board ? `目前看板：「${board.name}」` : '請先開啟一個看板，再匯入或匯出。'}</p>
+        <p className={styles.note}>{board ? `目前看板：「${board.name}」` : '開啟一個看板後，才能匯出或匯入那個看板。'}</p>
         <div className={styles.actions}>
-          <button type="button" className={styles.action} disabled={!board} onClick={() => void exportCurrent()}>
+          <button
+            type="button"
+            className={styles.action}
+            disabled={!board}
+            onClick={() => board && void download(`/api/boards/${board.id}/export`, `board-${todayISO()}.json`)}
+          >
             匯出目前看板
           </button>
           <button type="button" className={styles.action} disabled={!board} onClick={pickFile}>
             匯入檔案…
+          </button>
+        </div>
+        <p className={styles.note}>備份整個帳號：所有看板與任務存成一個檔案。</p>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.action}
+            onClick={() => void download('/api/export', `task-scheduler-${todayISO()}.json`)}
+          >
+            匯出全部資料
           </button>
         </div>
       </Modal>
