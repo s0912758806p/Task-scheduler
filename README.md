@@ -221,7 +221,7 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 
 ### 每日健康檢查
 
-[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:00 檢查正式網站的 `/login` 與 `/api/auth/ok`，把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
+[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/auth/ok`，把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
 
 - 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
 - 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。

@@ -1,5 +1,6 @@
 # Daily production health check, logged to docs/uptime.md.
-# - Runs every day at 01:00 UTC (09:00 Asia/Taipei), or by hand from the Actions tab.
+# - Runs every day at 01:17 UTC (09:17 Asia/Taipei), or by hand from the Actions tab. The minute is
+#   off the hour on purpose: GitHub delays or drops scheduled runs most often at :00.
 # - Probes /login (page) and /api/auth/ok (server API) on the production site and appends one
 #   row (Taipei time, status codes, response times in ms, ✅/❌) to docs/uptime.md.
 # - Commits to the default branch `release` as the repo owner's GitHub noreply address, so the
@@ -12,7 +13,7 @@
 name: Daily Uptime Check
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '17 1 * * *'
   workflow_dispatch:
 
 permissions:
