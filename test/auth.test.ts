@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildAuthOptions, getEnabledSocialProviders, normalizeUserName } from '@/server/auth';
 import type { DB } from '@/server/db';
-import { boards, rateLimit, user as userTable } from '@/server/db/schema';
+import { account as accountTable, boards, rateLimit, session as sessionTable, user as userTable } from '@/server/db/schema';
 import { ensureDefaultBoard } from '@/server/services/boards';
 import { GUEST_TTL_MS, purgeExpiredGuests } from '@/server/services/guests';
 import { safeNextPath } from '@/lib/nextPath';
@@ -395,6 +395,80 @@ describe('profile updates (user.update.before)', () => {
     await expect(before?.({ name: ` ${'z'.repeat(70)} ` }, ctx)).resolves.toEqual({
       data: { name: 'z'.repeat(60) },
     });
+  });
+});
+
+describe('deleting an account (/delete-user)', () => {
+  const password = 'correct-horse-battery';
+  const newAuth = () => betterAuth(buildAuthOptions({ ...baseEnv, NODE_ENV: 'test' }, db));
+  type Auth = ReturnType<typeof newAuth>;
+
+  async function signedUp(auth: Auth) {
+    const { headers, response } = await auth.api.signUpEmail({
+      body: { name: '要刪除', email: `del-${randomUUID()}@example.test`, password },
+      returnHeaders: true,
+    });
+    const cookie = headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    return { id: response.user.id, headers: new Headers({ cookie }) };
+  }
+  const exists = async (id: string) =>
+    (await db.select({ id: userTable.id }).from(userTable).where(eq(userTable.id, id))).length === 1;
+
+  it('is enabled', () => {
+    expect(buildAuthOptions({ ...baseEnv, NODE_ENV: 'production' }, db).user?.deleteUser?.enabled).toBe(true);
+  });
+
+  it('an account with a password must send it: none → PASSWORD_REQUIRED, wrong → INVALID_PASSWORD', async () => {
+    const auth = newAuth();
+    const { id, headers } = await signedUp(auth);
+
+    const missing = await apiError(auth.api.deleteUser({ body: {}, headers }));
+    expect(missing.statusCode).toBe(400);
+    expect(missing.body?.code).toBe('PASSWORD_REQUIRED');
+    const wrong = await apiError(auth.api.deleteUser({ body: { password: 'not-the-password' }, headers }));
+    expect(wrong.body?.code).toBe('INVALID_PASSWORD');
+    expect(await exists(id)).toBe(true);
+  });
+
+  it('the right password deletes the user, its boards and its own rate-limit rows only', async () => {
+    const auth = newAuth();
+    const { id, headers } = await signedUp(auth);
+    const other = await seedUser(db);
+    const now = Date.now();
+    await db.insert(rateLimit).values([
+      { id: randomUUID(), key: `user:${id}|write`, count: 1, lastRequest: now },
+      { id: randomUUID(), key: `user:${other.id}|write`, count: 1, lastRequest: now },
+    ]);
+
+    await auth.api.deleteUser({ body: { password }, headers });
+
+    expect(await exists(id)).toBe(false);
+    expect(await db.select().from(boards).where(eq(boards.userId, id))).toEqual([]);
+    expect(await db.select().from(sessionTable).where(eq(sessionTable.userId, id))).toEqual([]);
+    const keys = (await db.select({ key: rateLimit.key }).from(rateLimit)).map((r) => r.key);
+    expect(keys).not.toContain(`user:${id}|write`);
+    expect(keys).toContain(`user:${other.id}|write`);
+  });
+
+  it('an account without a password (GitHub/Google only) needs a session under a day old', async () => {
+    const auth = newAuth();
+    const stale = await signedUp(auth);
+    await db.delete(accountTable).where(eq(accountTable.userId, stale.id)); // as if OAuth-only
+    await db
+      .update(sessionTable)
+      .set({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+      .where(eq(sessionTable.userId, stale.id));
+    const error = await apiError(auth.api.deleteUser({ body: {}, headers: stale.headers }));
+    expect(error.body?.code).toBe('SESSION_EXPIRED');
+    expect(await exists(stale.id)).toBe(true);
+
+    const fresh = await signedUp(auth);
+    await db.delete(accountTable).where(eq(accountTable.userId, fresh.id));
+    await auth.api.deleteUser({ body: {}, headers: fresh.headers });
+    expect(await exists(fresh.id)).toBe(false);
   });
 });
 

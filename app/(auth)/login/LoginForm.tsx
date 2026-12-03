@@ -22,6 +22,8 @@
 //   from getEnabledSocialProviders); with none configured the divider is not rendered either.
 //   OAuth failures come back as /login?error=…: `authError` is 'account_not_linked' (Better Auth
 //   refused to merge with an unverified account) or 'generic'.
+// - The card ends with a small 「隱私權說明」 link to /privacy.
+import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { signIn, signUp } from '@/client/authClient';
 import { hardNavigate } from '@/client/navigate';
@@ -292,6 +294,9 @@ export default function LoginForm({
             </div>
           </>
         )}
+        <p className={styles.legal}>
+          <Link href="/privacy">隱私權說明</Link>
+        </p>
       </section>
     </main>
   );

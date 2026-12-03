@@ -25,7 +25,12 @@ vi.mock('next/navigation', () => ({
 }));
 const signOut = vi.fn(async () => ({ error: null }));
 const deleteAnonymousUser = vi.fn(async () => ({ error: null }));
-vi.mock('@/client/authClient', () => ({ signOut: () => signOut(), deleteAnonymousUser: () => deleteAnonymousUser() }));
+vi.mock('@/client/authClient', () => ({
+  signOut: () => signOut(),
+  deleteAnonymousUser: () => deleteAnonymousUser(),
+  listAccounts: async () => ({ data: [{ providerId: 'credential' }], error: null }),
+  deleteUser: async () => ({ data: { success: true }, error: null }),
+}));
 const hardNavigate = vi.fn();
 vi.mock('@/client/navigate', () => ({ hardNavigate: (url: string) => hardNavigate(url) }));
 
@@ -211,6 +216,21 @@ describe('Sidebar', () => {
     expect(screen.getByRole('menuitem', { name: /登出/ })).toBeTruthy();
   });
 
+  it('the user menu links to the privacy page', async () => {
+    renderSidebar();
+    fireEvent.click(await screen.findByRole('button', { name: /王小明/ }));
+    const item = await screen.findByRole('menuitem', { name: /隱私權說明/ });
+    expect(within(item).getByRole('link').getAttribute('href')).toBe('/privacy');
+  });
+
+  it('刪除帳號… opens the delete dialog', async () => {
+    renderSidebar();
+    fireEvent.click(await screen.findByRole('button', { name: /王小明/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /刪除帳號/ }));
+    expect(await screen.findByRole('dialog', { name: '刪除帳號' })).toBeTruthy();
+    expect(await screen.findByLabelText('輸入密碼確認')).toBeTruthy();
+  });
+
   it('a trial account shows 試用帳號 instead of its placeholder email; 結束試用 deletes it', async () => {
     signOut.mockClear();
     deleteAnonymousUser.mockClear();
@@ -220,21 +240,23 @@ describe('Sidebar', () => {
 
     expect(await screen.findByText('試用帳號 · 24 小時後刪除')).toBeTruthy();
     expect(screen.queryByText('x@guest.invalid')).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /刪除帳號/ })).toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: /結束試用/ }));
     await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/login'));
     expect(deleteAnonymousUser).toHaveBeenCalledTimes(1);
     expect(signOut).not.toHaveBeenCalled();
   });
 
-  it('匯入／匯出 opens the DataMenu on a board and is disabled on /focus', async () => {
+  it('匯入／匯出 opens the DataMenu on a board and on /focus (匯出全部資料 needs no board)', async () => {
     const store = renderSidebar();
     fireEvent.click(await screen.findByRole('button', { name: /匯入／匯出/ }));
     expect(store.getState().ui.dataMenuOpen).toBe(true);
     cleanup();
 
     pathname = '/focus';
-    renderSidebar();
-    expect((screen.getByRole('button', { name: /匯入／匯出/ }) as HTMLButtonElement).disabled).toBe(true);
+    const onFocus = renderSidebar();
+    fireEvent.click(screen.getByRole('button', { name: /匯入／匯出/ }));
+    expect(onFocus.getState().ui.dataMenuOpen).toBe(true);
   });
 
   it('到期提醒 shows 開啟 until granted, then 已開啟; clicking asks for permission once', async () => {

@@ -151,7 +151,17 @@ export const exportV2 = z.object({
   tasks: z.array(exportTask),
 });
 
+/** GET /api/export: the whole account in one file (each `boards` entry is a v2 board file). */
+export const exportAccountFile = z.object({
+  format: z.literal('task-scheduler-account'),
+  version: z.literal(1),
+  exportedAt: z.iso.datetime({ offset: true }),
+  account: z.object({ name: z.string(), email: z.string(), image: z.string().optional() }),
+  boards: z.array(exportV2),
+});
+
 export type TaskCreateInput = z.infer<typeof taskCreate>;
 export type TaskUpdateInput = z.infer<typeof taskUpdate>;
 export type BatchRequest = z.infer<typeof batchRequest>;
 export type ExportV2 = z.infer<typeof exportV2>;
+export type ExportAccountFile = z.infer<typeof exportAccountFile>;

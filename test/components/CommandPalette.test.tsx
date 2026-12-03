@@ -112,7 +112,7 @@ describe('CommandPalette', () => {
       '整理桌面我的看板 · 待處理',
     ]);
     const actions = within(screen.getByRole('group', { name: '動作' }));
-    for (const name of [/新增任務/, /前往今日焦點/, /切換主題/, /匯出／匯入目前看板/, /開啟到期提醒/, /復原/, /切換到「個人專案」看板/]) {
+    for (const name of [/新增任務/, /前往今日焦點/, /切換主題/, /匯入／匯出/, /開啟到期提醒/, /復原/, /切換到「個人專案」看板/]) {
       expect(actions.getByRole('option', { name })).toBeTruthy();
     }
   });
@@ -166,13 +166,11 @@ describe('CommandPalette', () => {
     expect(push).toHaveBeenCalledWith(`/b/${MAIN}?task=${created[0].id as string}`);
   });
 
-  it('on /focus the new task goes to the first board; export/import is disabled', async () => {
+  it('on /focus the new task goes to the first board; 匯入／匯出 still opens (匯出全部資料 needs no board)', async () => {
     pathname = '/focus';
     renderPalette();
     await screen.findByText('撰寫 API 規格文件');
-    expect(screen.getByRole('option', { name: /匯出／匯入目前看板/ }).getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(screen.getByRole('option', { name: /匯出／匯入目前看板/ }));
-    expect(onExportImport).not.toHaveBeenCalled();
+    expect(screen.getByRole('option', { name: /匯入／匯出/ }).getAttribute('aria-disabled')).toBeNull();
     // reminders are not tied to a board
     expect(screen.getByRole('option', { name: /開啟到期提醒/ }).getAttribute('aria-disabled')).toBeNull();
     fireEvent.change(input(), { target: { value: 'zzz' } });
@@ -184,7 +182,7 @@ describe('CommandPalette', () => {
   it('runs the export/import and reminder handlers', async () => {
     renderPalette();
     await screen.findByText('撰寫 API 規格文件');
-    fireEvent.click(screen.getByRole('option', { name: /匯出／匯入目前看板/ }));
+    fireEvent.click(screen.getByRole('option', { name: /匯入／匯出/ }));
     expect(onExportImport).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('option', { name: /開啟到期提醒/ }));
     expect(onReminders).toHaveBeenCalledTimes(1);
