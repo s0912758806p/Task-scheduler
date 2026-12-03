@@ -5,11 +5,27 @@
 
 一個用看板管理待辦事項的網站。把工作分成「待處理／進行中／已完成」三欄，拖曳就能換狀態；「今日焦點」會把所有看板裡逾期、今天到期、快到期的事情排在一起，打開就知道今天該先做什麼。資料存在雲端，換電腦或用手機登入，看到的都是同一份。
 
-**網站入口：<https://task-scheduler-rouge-gr925.vercel.app/>**
+**網站入口：<https://task-scheduler-rouge-gr925.vercel.app/>**（不用註冊，按「不註冊，直接試用」就能操作）
 
-![看板頁：左側是看板清單，中間是待處理、進行中、已完成三欄任務卡片，右側開著「設計資料庫結構」的詳細內容](./docs/screenshot.png)
+![操作示範：從今日焦點進入看板，用「修正登入頁錯誤 !高 #前端 明天」快速新增任務，把「完成專案需求分析」拖到進行中，再按 ⌘K 搜尋 API 跳到該任務的詳細內容](./docs/demo.gif)
 
-> 截圖說明：登入頁在本機拍攝（2026-12-03，加入一鍵試用後）；其餘畫面是在本機用示範帳號與內建的範例任務拍攝（2026-11-26），不含任何真實使用者的資料。
+> 想看技術面，直接跳到[技術亮點](#技術亮點)與[架構](#架構)。
+>
+> 截圖說明：操作示範、手機版與登入頁在本機用試用帳號與內建的範例任務拍攝（2026-12-03）；其餘畫面在本機用示範帳號拍攝（2026-11-26）。都不含任何真實使用者的資料。
+
+## English summary
+
+A kanban task manager with a cross-board **Today** view that groups everything overdue, due today and due this week, so you know what to do first. The UI is in Traditional Chinese.
+
+- **Try it without signing up:** the login page's 「不註冊，直接試用」 button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
+- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request.
+- **Engineering highlights** (details in [技術亮點](#技術亮點)):
+  - Optimistic updates with rollback, plus a command-based undo / redo stack.
+  - Fractional card positions: a drag usually writes one row; a column is renumbered only when the gap runs out.
+  - Dependency-cycle checks: a DFS from the new edge on edit, and a single linear pass over a whole imported file.
+  - Rate limits stored in Postgres, so they hold across serverless instances.
+  - Per-user data isolation on every query, zod validation, same-origin + JSON checks against CSRF, and security headers.
+- **Monitoring:** a daily GitHub Action probes production and logs the result to [`docs/uptime.md`](docs/uptime.md).
 
 ## 開始使用
 
@@ -32,11 +48,13 @@
 
 | 今日焦點（深色模式） | 手機版 |
 |:---:|:---:|
-| ![今日焦點：已逾期、今天到期、接下來 7 天、等待前置任務四組，右側是建議先處理、看板進度與過去 7 天完成數](./docs/screenshot-focus-dark.png) | <img src="./docs/screenshot-mobile.png" alt="手機版看板：上方用分頁切換待處理、進行中、已完成，右下角有圓形新增按鈕" width="240"> |
+| ![今日焦點：已逾期、今天到期、接下來 7 天、等待前置任務四組，右側是建議先處理、看板進度與過去 7 天完成數](./docs/screenshot-focus-dark.png) | <img src="./docs/screenshot-mobile.png" alt="手機版看板：頂列有選單、看板名稱、復原、重做與搜尋，下面一排是篩選、排序、選取，再用分頁切換待處理、進行中、已完成，右下角有圓形新增按鈕" width="240"> |
 
 把所有看板的任務分成「已逾期／今天到期／接下來 7 天／等待前置任務」四組，右側會建議你先處理哪一件，並顯示各看板的完成進度和過去 7 天完成了幾件。點每列前面的圓圈就能把那件事標記為完成。
 
 ### 看板與任務
+
+![看板頁：左側是看板清單，中間是待處理、進行中、已完成三欄任務卡片，右側開著「設計資料庫結構」的詳細內容](./docs/screenshot.png)
 
 - **新增看板**：左側「新增看板」，例如工作一個、私事一個。
 - **新增任務**：每一欄頂端的「快速新增」輸入框，或右上角「新增任務」按鈕。
@@ -71,7 +89,7 @@
 ### 其他功能
 
 - **深色模式**：左下角可切換淺色／深色／跟隨系統。
-- **手機**：側欄收進左上角選單、看板一次顯示一欄（用上方分頁切換）、任務詳細內容從下方滑出，右下角有新增按鈕。
+- **手機**：側欄收進左上角選單、復原／重做在頂列右側、看板一次顯示一欄（用上方分頁切換）、任務詳細內容從下方滑出，右下角有新增按鈕。
 - **到期提醒**：預設關閉，網站不會一打開就跟你要通知權限。在左下角或指令面板按「開啟到期提醒」並允許通知後，只要分頁開著，每 10 分鐘會檢查一次已逾期和 24 小時內到期的任務，同一件只提醒一次。
 - **匯出／匯入**：左下角「匯入／匯出」可以把目前看板存成 JSON 檔備份。匯入時**只會取代目前這個看板**的任務，其他看板不受影響，匯入後也能用 `⌘Z` 復原。
 - **舊版資料搬家**：如果你用過舊版（資料存在瀏覽器裡的那一版），登入後頁面上方會詢問要不要匯入。按「略過」也不會刪掉舊資料。
@@ -132,6 +150,18 @@
 
 ---
 
+## 技術亮點
+
+給想了解實作的人：每一項都附上程式碼位置。
+
+- **樂觀更新與復原／重做。** 新增、修改、刪除、批次操作都先更新畫面再送 API，失敗就把畫面改回來（`src/client/api.ts`）。每個操作同時記成一組「復原／重做」指令，最多保留 30 步；復原時任務已被刪掉（404）就捨棄這一步，網路錯誤則保留讓你再試（`src/client/undo.tsx`）。
+- **拖曳排序只寫一筆。** 卡片位置取前後兩張卡片的中點，初始間距 1024，所以一次拖曳通常只更新被拖的那張；只有間距小到 1e-6 以下時，才重新編號整欄（`src/lib/position.ts`）。
+- **前置任務的循環檢查。** 編輯單一任務時，新的循環一定會經過這個任務，所以只要從它的前置任務往回找有沒有繞回自己（`src/server/services/tasks.ts`）。匯入整個檔案時，用一次線性掃描（O(任務數 + 相依數)）移除會形成循環的相依，惡意的大檔案也拖不慢伺服器（`dropCycleEdges`，`src/server/services/importExport.ts`）。
+- **serverless 也有效的頻率限制。** Vercel 的多個執行個體不共享記憶體，所以登入嘗試和每位使用者的寫入次數都記在 Postgres 的 `rate_limit` 表；Better Auth 的 IP 計數與自家的使用者計數共用同一張表、key 不會衝突（`src/server/rateLimit.ts`）。
+- **試用帳號不需要排程。** 用 Better Auth 的 `anonymous` 外掛建立試用帳號；每建立一個新的，就順手刪掉超過 24 小時的舊帳號，看板與任務隨外鍵一起刪除（`src/server/services/guests.ts`）。
+- **資安補強。** 每個查詢都以登入者 id 篩選、所有輸入經 zod 驗證、寫入請求必須同源且是 JSON（擋跨站偽造請求）、加上安全標頭、錯誤日誌不記使用者資料。細節見下方的[資安設計](#資安設計技術細節)。
+- **測試不需要外部資料庫。** API 測試用 PGlite（在記憶體裡跑的 Postgres）執行真正的 SQL 與 migration；Playwright 端對端測試走完主要流程；CI 在每個 pull request 跑型別檢查、lint、測試與建置。
+
 ## 給開發者
 
 以下是架設和維護這個網站需要的資訊，一般使用者可以略過。
@@ -139,6 +169,35 @@
 ### 架構
 
 前端與 API 在同一個 Next.js 專案裡，部署在 Vercel，資料存在 Neon Postgres。
+
+```mermaid
+flowchart LR
+  subgraph Browser["瀏覽器"]
+    UI["React 19 + Ant Design"]
+    Store["Redux Toolkit / RTK Query<br/>樂觀更新 · 復原堆疊"]
+    UI --> Store
+  end
+  subgraph Vercel["Vercel · Next.js App Router"]
+    Pages["頁面（Server Components）<br/>未登入導向 /login"]
+    API["/api/* Route Handlers<br/>zod · 同源檢查 · 每人頻率限制"]
+    Auth["/api/auth/*<br/>Better Auth"]
+    Services["services<br/>查詢一律帶使用者 id"]
+    API --> Services
+  end
+  DB[("Neon Postgres<br/>Drizzle ORM")]
+  Store -->|fetch| API
+  UI -->|登入／試用| Auth
+  Browser -->|頁面請求| Pages
+  Pages -->|讀取 session| Auth
+  API -->|讀取 session| Auth
+  Services --> DB
+  Auth --> DB
+  subgraph GH["GitHub Actions"]
+    CI["CI：tsc · lint · Vitest · build"]
+    Uptime["每日健康檢查"]
+  end
+  Uptime -->|探測 /login、/api/auth/ok| Vercel
+```
 
 ```
 app/            頁面（(auth)/login、(app)/ 今日焦點與看板）與 API（app/api/*）
@@ -242,6 +301,7 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 - 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
 - 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。
 - 任一項檢查不是 200 時，照樣記錄，但這次執行會標成失敗，GitHub 會寄通知信。
+- 所以 commit 紀錄裡每天會有一筆 `chore(uptime): <日期> ✅`：這是監控紀錄，不是程式改動。想只看程式的變更，可以用 `git log --invert-grep --grep='^chore(uptime)'`。
 
 ### 管理者：處理被搶註的 email
 
