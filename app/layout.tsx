@@ -7,8 +7,11 @@
 // locale is passed to Providers.
 // generateMetadata(): title/template, description, Open Graph locale and Twitter card come from the
 // dictionary's `metadata` section for that locale. metadataBase is
-// BETTER_AUTH_URL, else Vercel's production domain, else localhost, so the share image in app/opengraph-image.png gets an
-// absolute URL; app/icon.svg and app/apple-icon.png are picked up by file convention.
+// BETTER_AUTH_URL, else Vercel's production domain, else localhost, so the share image gets an
+// absolute URL. The share image (1200x630) is chosen by language: public/og-zh.png or
+// public/og-en.png, set in openGraph.images and twitter.images (there is no app/opengraph-image
+// file on purpose: a file-based image would override these). app/icon.svg and app/apple-icon.png
+// are picked up by file convention.
 import type { Metadata } from 'next';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { Inter, Noto_Sans_TC } from 'next/font/google';
@@ -36,15 +39,16 @@ const METADATA_BASE = new URL(
 );
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getServerMessages();
+  const { t, locale } = await getServerMessages();
   const m = t.metadata;
+  const image = locale === 'en' ? '/og-en.png' : '/og-zh.png';
   return {
     metadataBase: METADATA_BASE,
     title: { default: m.siteName, template: m.titleTemplate },
     description: m.description,
     applicationName: m.siteName,
-    openGraph: { type: 'website', siteName: m.siteName, title: m.siteName, description: m.description, locale: m.ogLocale },
-    twitter: { card: 'summary_large_image', title: m.siteName, description: m.description },
+    openGraph: { type: 'website', siteName: m.siteName, title: m.siteName, description: m.description, locale: m.ogLocale, images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: 'summary_large_image', title: m.siteName, description: m.description, images: [image] },
   };
 }
 
