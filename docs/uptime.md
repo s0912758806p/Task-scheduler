@@ -1,6 +1,6 @@
 # 正式網站每日健康檢查
 
-每天台北時間 09:00 由 [`.github/workflows/daily-uptime.yml`](../.github/workflows/daily-uptime.yml)
+每天台北時間 09:17 左右由 [`.github/workflows/daily-uptime.yml`](../.github/workflows/daily-uptime.yml)
 自動檢查 <https://task-scheduler-rouge-gr925.vercel.app/> 並追加一列。
 
 - **頁面**：`/login`；**API**：`/api/auth/ok`。

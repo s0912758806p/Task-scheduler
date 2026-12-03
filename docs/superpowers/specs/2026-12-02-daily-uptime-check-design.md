@@ -1,3 +1,5 @@
+> ⚠ 已被 `fix/uptime-schedule` 推翻：排程時間不再是台北 09:00，改為 09:17（UTC `17 1 * * *`），避開 GitHub 整點排程延遲（2026-12-03）
+
 # 每日健康檢查（Daily uptime check）— 簡短設計
 
 ## 目的
