@@ -5,8 +5,8 @@
 #   row (Taipei time, status codes, response times in ms, ✅/❌) to docs/uptime.md.
 # - Commits to the default branch `release` as the repo owner's GitHub noreply address, so the
 #   commit counts toward the owner's contribution graph without exposing a real email.
-# - Pushes with the built-in GITHUB_TOKEN: pushes made with it do not trigger other workflows,
-#   so release-to-main.yml does not run. vercel.json's ignoreCommand skips the Vercel build when
+# - Pushes with the built-in GITHUB_TOKEN: pushes made with it do not trigger other workflows
+#   (CI does not run for it). vercel.json's ignoreCommand skips the Vercel build when
 #   a commit only touches docs/uptime.md.
 # - If any probe fails, the row is still committed and the run is then marked failed, so GitHub
 #   sends the usual failure notification.

@@ -11,10 +11,14 @@ let socialImpl: (a: unknown) => Promise<unknown> = async () => ({ error: null })
 const social = vi.fn((a: unknown) => socialImpl(a));
 const signInEmail = vi.fn<Send>(async () => ({ error: null }));
 const signUpEmail = vi.fn<Send>(async () => ({ error: null }));
+const signInAnonymous = vi.fn<(o?: { fetchOptions?: { onError?: OnError } }) => Promise<Result>>(
+  async () => ({ error: null }),
+);
 vi.mock('@/client/authClient', () => ({
   signIn: {
     social: (a: unknown) => social(a),
     email: (b: unknown, o?: { onError?: OnError }) => signInEmail(b, o),
+    anonymous: (o?: { fetchOptions?: { onError?: OnError } }) => signInAnonymous(o),
   },
   signUp: { email: (b: unknown, o?: { onError?: OnError }) => signUpEmail(b, o) },
 }));
@@ -41,6 +45,8 @@ beforeEach(() => {
   signUpEmail.mockReset();
   signUpEmail.mockImplementation(async () => ({ error: null }));
   hardNavigate.mockClear();
+  signInAnonymous.mockReset();
+  signInAnonymous.mockImplementation(async () => ({ error: null }));
 });
 afterEach(cleanup);
 
@@ -293,5 +299,32 @@ describe('/login', () => {
     expect(screen.queryAllByRole('button', { name: /^使用 .+ 登入$/ }).map((b) => b.textContent)).toEqual([
       '使用 Google 登入',
     ]);
+  });
+});
+
+describe('/login one-click trial', () => {
+  it('「不註冊，直接試用」 signs in anonymously and loads /focus?welcome=guest', async () => {
+    await renderPage();
+    expect(screen.getByText('試用帳號附範例任務，24 小時後自動刪除。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '不註冊，直接試用' }));
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/focus?welcome=guest'));
+    expect(signInAnonymous).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the rate-limit message when trials are created too fast', async () => {
+    signInAnonymous.mockImplementation(async (o) => {
+      o?.fetchOptions?.onError?.({ response: { headers: new Headers({ 'X-Retry-After': '42' }) } });
+      return { error: { status: 429 } };
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: '不註冊，直接試用' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('嘗試太多次，請 42 秒後再試');
+    expect(hardNavigate).not.toHaveBeenCalled();
+  });
+
+  it('?tab=signup opens the 註冊 tab', async () => {
+    render(await LoginPage({ searchParams: Promise.resolve({ tab: 'signup' }) }));
+    expect(tab('註冊').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByLabelText('確認密碼')).toBeTruthy();
   });
 });

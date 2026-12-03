@@ -1,20 +1,24 @@
 # 任務排程器 Task Scheduler
 
+[![CI](https://github.com/s0912758806p/Task-scheduler/actions/workflows/ci.yml/badge.svg?branch=release)](https://github.com/s0912758806p/Task-scheduler/actions/workflows/ci.yml)
+[![Daily Uptime Check](https://github.com/s0912758806p/Task-scheduler/actions/workflows/daily-uptime.yml/badge.svg)](docs/uptime.md)
+
 一個用看板管理待辦事項的網站。把工作分成「待處理／進行中／已完成」三欄，拖曳就能換狀態；「今日焦點」會把所有看板裡逾期、今天到期、快到期的事情排在一起，打開就知道今天該先做什麼。資料存在雲端，換電腦或用手機登入，看到的都是同一份。
 
 **網站入口：<https://task-scheduler-rouge-gr925.vercel.app/>**
 
 ![看板頁：左側是看板清單，中間是待處理、進行中、已完成三欄任務卡片，右側開著「設計資料庫結構」的詳細內容](./docs/screenshot.png)
 
-> 截圖說明：登入頁拍自正式網站；其餘畫面是同一版程式在本機用示範帳號與內建的範例任務拍攝（2026-11-26），不含任何真實使用者的資料。
+> 截圖說明：登入頁在本機拍攝（2026-12-03，加入一鍵試用後）；其餘畫面是在本機用示範帳號與內建的範例任務拍攝（2026-11-26），不含任何真實使用者的資料。
 
 ## 開始使用
 
-<img src="./docs/screenshot-login.png" alt="登入頁：登入／註冊兩個分頁，註冊需要填名稱、Email、密碼與確認密碼" width="320" align="right">
+<img src="./docs/screenshot-login.png" alt="登入頁：最上方是「不註冊，直接試用」按鈕，下面是登入／註冊兩個分頁，註冊需要填名稱、Email、密碼與確認密碼" width="320" align="right">
 
 1. 打開上面的網站入口，會看到登入頁。
+   **只想先看看？** 按最上面的「不註冊，直接試用」，會立刻建立一個試用帳號並放好一組範例任務，可以直接拖曳、編輯、刪除。試用帳號和裡面的資料會在 24 小時後自動刪除；畫面上方的「註冊正式帳號」可以隨時改註冊（試用資料不會帶過去）。
 2. **第一次使用**：切到「註冊」分頁，填名稱、Email、密碼（8 到 128 個字元），再輸入一次密碼確認，按「註冊」。
-3. 註冊完會直接登入並進到「今日焦點」。系統已經幫你建好一個「我的看板」。
+3. 註冊完會直接登入並進到「今日焦點」。系統已經幫你建好一個「我的看板」；還沒有任何任務時，「今日焦點」會說明這頁的用途，並提供「載入範例任務」和「前往看板」兩個按鈕。
 4. 點左側的「我的看板」。看板是空的時候可以按「載入範例任務」先看看效果，或直接在任一欄頂端輸入任務標題、按 Enter 新增。
 5. **之後再來**：在「登入」分頁輸入 Email 和密碼即可。要登出，點左下角你的名稱，選「登出」。
 
@@ -93,8 +97,11 @@
 **忘記密碼怎麼辦？**
 目前沒有「忘記密碼」功能，請聯絡網站管理者協助。
 
+**試用帳號是什麼？資料會留多久？**
+登入頁的「不註冊，直接試用」會建立一個只屬於你的試用帳號（附範例任務），別人看不到。它在建立 24 小時後連同所有看板和任務一起刪除；在左下角選「結束試用」或按上方的「註冊正式帳號」則會立刻刪除。試用資料不會搬到正式帳號。
+
 **出現「嘗試太多次，請 N 秒後再試」？**
-為了防止有人亂猜密碼，同一個網路位址（IP）每分鐘最多嘗試登入 5 次、註冊 3 次。等畫面上的秒數過了再試就好。
+為了防止有人亂猜密碼，同一個網路位址（IP）每分鐘最多嘗試登入 5 次、註冊 3 次、建立試用帳號 3 次。等畫面上的秒數過了再試就好。
 
 **出現「操作太頻繁，請稍後再試」？**
 為了保護網站，每個帳號每分鐘最多做 120 次新增、修改、移動或刪除，匯入最多 5 次。等一分鐘再試就好，正常使用不會碰到。
@@ -118,7 +125,8 @@
 
 - **只有你看得到你的資料**：每一次讀寫都會先確認是你本人登入，別人的看板對你來說就像不存在。
 - **密碼不會以明文保存**：密碼經過單向雜湊（scrypt）才存起來，連管理者也看不到你的密碼。網站不會用任何方式向你索取密碼，請不要把密碼告訴任何人。
-- **防暴力破解與濫用**：登入與註冊都有嘗試次數限制；新增、修改和匯入也有每分鐘次數與每個帳號的數量上限（見上方常見問題）。
+- **試用帳號會自動清除**：試用帳號和它的資料在 24 小時後刪除，不會一直留在網站上。
+- **防暴力破解與濫用**：登入、註冊與建立試用帳號都有嘗試次數限制；新增、修改和匯入也有每分鐘次數與每個帳號的數量上限（見上方常見問題）。
 - **帳號不會被亂合併**：只有兩邊都確認過的同一個 email，才會把 GitHub 和 Google 登入視為同一人；用 email＋密碼註冊的帳號不會被自動合併。
 - **發現安全問題？** 請私下聯絡作者，不要開公開的 issue。
 
@@ -149,10 +157,11 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 - **密鑰不進版本庫。** 連線字串與 OAuth 密鑰只放在環境變數：本機在 `.env.local`（已被 `.gitignore` 排除），正式環境在 Vercel 專案設定。版本庫只有不含任何值的 `.env.example`。不要把真實的值寫進 README、issue、PR、commit 或截圖。
 - **資料隔離。** 每個 API 都先確認登入（未登入回 401），所有資料庫查詢都以登入者的 id 篩選，別人的看板或任務 id 一律當作不存在（404）。
 - **登入。** Better Auth：email／密碼在所有環境啟用（密碼 8–128 字元、以 scrypt 雜湊、不驗證 email）；GitHub／Google 只有 client id 與 secret 都設定時才啟用並顯示按鈕。帳號合併需要雙方 email 都已驗證，所以 email／密碼帳號不會和 GitHub／Google 自動合併。
-- **嘗試次數限制。** 同一個 IP 每 60 秒最多登入 5 次、註冊 3 次，超過回 429 並帶 `X-Retry-After`。計數存在資料庫的 `rate_limit` 表，serverless 的多個實例共用。登入失敗不區分 email 不存在或密碼錯誤；註冊時會告知 email 已註冊（受上述次數限制）。
+- **試用帳號。** Better Auth 的 `anonymous` 外掛（`POST /api/auth/sign-in/anonymous`）建立名稱為「訪客」、email 為 `…@guest.invalid` 的使用者（`user.is_anonymous = true`）。每建立一個新的試用帳號，就先刪掉建立超過 24 小時的試用帳號，看板、任務、session 隨外鍵一起刪除（`src/server/services/guests.ts`，不需要排程）。試用者之後註冊或登入正式帳號時，外掛會刪掉試用帳號，資料不會合併。
+- **嘗試次數限制。** 同一個 IP 每 60 秒最多登入 5 次、註冊 3 次、建立試用帳號 3 次，超過回 429 並帶 `X-Retry-After`。計數存在資料庫的 `rate_limit` 表，serverless 的多個實例共用。登入失敗不區分 email 不存在或密碼錯誤；註冊時會告知 email 已註冊（受上述次數限制）。
 - **每位使用者的次數與數量上限。** 所有 POST／PATCH／DELETE 的 `/api/*` 以使用者 id 計數：一般寫入每 60 秒 120 次，兩個匯入端點每 60 秒 5 次，超過回 429 `RATE_LIMITED` 並帶 `Retry-After`（`src/server/rateLimit.ts`，同樣存在 `rate_limit` 表，key 為 `user:<id>|<bucket>`）。每個帳號最多 100 個看板、20,000 筆任務列（含軟刪除），超過回 409 `BOARD_LIMIT_REACHED`／`TASK_LIMIT_REACHED`；檢查前先清掉軟刪除超過 24 小時的任務（`src/server/services/quota.ts`）。
 - **匯入的成本上限。** 每筆任務最多 50 個前置任務（API 與匯入都適用，匯入多的會略過並警告）；循環檢查對整個檔案只做一次線性掃描；舊版 localStorage 匯入最多 100 個看板，超過回 413 `TOO_MANY_BOARDS`。
-- **GitHub Actions。** workflow 裡的 commit 訊息、作者名稱、分支名稱等外部可控的值一律經 `env:` 傳入 shell，不直接展開在 `run:` 指令裡；機器人帳號以完全相符比對。
+- **GitHub Actions。** 只有兩個 workflow：`ci.yml`（唯讀權限、不使用任何密鑰）與 `daily-uptime.yml`。外部可控的值（分支名稱、commit 訊息等）一律不直接展開在 `run:` 指令裡。
 - **輸入檢查。** API 請求一律經過 zod 驗證並限制長度與數量；登入後的跳轉只接受站內路徑。email／密碼註冊與修改個人資料（含 Better Auth 內建的 `/api/auth/update-user`）時，名稱去頭尾空白後須為 1–60 字、email 最多 254 字元（僅 email／密碼註冊）、頭像只接受 `https://` 開頭且最多 2048 字元的網址（email／密碼註冊不收頭像）。GitHub／Google 建立的帳號名稱一樣截到 60 字，email 與頭像照 provider 提供的值儲存。
 - **安全標頭。** 所有回應都帶 `Content-Security-Policy`（`frame-ancestors 'none'`、`base-uri 'self'`、`form-action 'self'`、`object-src 'none'`）、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin` 與關閉相機／麥克風／定位等的 `Permissions-Policy`，不送 `X-Powered-By`（`next.config.ts`）。CSP 沒有限制 script／style 來源，因為 Next 的內嵌腳本和 Ant Design 的執行期樣式需要逐次請求的 nonce。
 - **跨站請求防護。** 自家 API 的 POST／PATCH／DELETE 若來自其他網站（`Sec-Fetch-Site` 不是 same-origin，或 `Origin` 與網站主機不同）一律回 403 `CROSS_ORIGIN`；請求內容必須是 `Content-Type: application/json`，否則回 415。這兩項加上 `SameSite=Lax` cookie，即使日後改用自訂網域也擋得住跨站偽造請求。
@@ -221,6 +230,10 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 4. （選填）要提供 GitHub／Google 登入時，把 OAuth 的 callback 設成正式網域：`https://task-scheduler-rouge-gr925.vercel.app/api/auth/callback/github`、`…/api/auth/callback/google`。Preview 網址每次部署都不同，所以 OAuth 登入只在正式網址可用。
 5. 部署。migration 失敗會讓部署失敗，不會上線。
 6. 部署後檢查執行期 log 沒有 `Rate limiting could not determine a client IP`。讀不到用戶端 IP 時，Better Auth 會讓所有人共用同一個計數，任何人每分鐘送 5 次登入就能把所有人鎖住；若出現這行，請在 Better Auth 設定的 `advanced.ipAddress.ipAddressHeaders` 指定 `x-vercel-forwarded-for` 等 Vercel 提供的標頭。
+
+### 持續整合（CI）
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在每個 pull request、推到 `release`／`main` 時依序執行 `npm ci`、`tsc --noEmit`、`npm run lint`、`npm test`、`npm run build`（Node 22）。只用內建的 `GITHUB_TOKEN`、權限 `contents: read`，不需要任何密鑰：測試用記憶體中的 PGlite，build 不連資料庫。結果顯示在 README 最上方的徽章。
 
 ### 每日健康檢查
 

@@ -1,6 +1,9 @@
 'use client';
-// Login card (spec 2026-11-24-email-password-login-design §5.3). Two tabs, 「登入」 (default) and
-// 「註冊」, share one email/password form; 註冊 adds 名稱 and 確認密碼. Switching tabs clears the
+// Login card (spec 2026-11-24-email-password-login-design §5.3). At the top, 「不註冊，直接試用」
+// (spec 2026-12-03-showcase-batch1-design §1): signIn.anonymous creates a one-click trial account,
+// then a full load of /focus?welcome=guest (FocusView loads the sample tasks); the note under it
+// says the trial account is deleted after 24 hours. Below a 「或使用帳號」 divider, two tabs,
+// 「登入」 (default, or `initialMode`) and 「註冊」, share one email/password form; 註冊 adds 名稱 and 確認密碼. Switching tabs clears the
 // error and 確認密碼 (the other fields are kept).
 // - Before sending, the browser checks: email not blank and the password 8–128 characters; on 註冊
 //   also the trimmed name is 1–60 characters (JS string length, the same measure as the server) and
@@ -31,6 +34,7 @@ export type AuthError = 'account_not_linked' | 'generic' | null;
 type Mode = 'signIn' | 'signUp';
 type AuthResult = { error: { code?: string; status?: number } | null };
 
+export const GUEST_LANDING = '/focus?welcome=guest';
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'signIn', label: '登入' },
   { mode: 'signUp', label: '註冊' },
@@ -44,13 +48,15 @@ export default function LoginForm({
   callbackURL,
   providers,
   authError = null,
+  initialMode = 'signIn',
 }: {
   callbackURL: string;
   providers: SocialProvider[];
   authError?: AuthError;
+  initialMode?: Mode;
 }) {
   const id = useId();
-  const [mode, setMode] = useState<Mode>('signIn');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -152,6 +158,8 @@ export default function LoginForm({
     );
   }
 
+  const tryAsGuest = () => run(() => signIn.anonymous({ fetchOptions }), () => hardNavigate(GUEST_LANDING));
+
   const social = (provider: SocialProvider) =>
     run(() => signIn.social({ provider, callbackURL, errorCallbackURL: '/login?error=1' }));
 
@@ -164,6 +172,16 @@ export default function LoginForm({
       <section className={styles.card}>
         <h1 className={styles.title}>任務排程器</h1>
         <p className={styles.lead}>登入後，你的看板會在每台裝置同步。</p>
+        <button
+          type="button"
+          className={`${styles.button} ${styles.primary}`}
+          disabled={pending}
+          onClick={() => void tryAsGuest()}
+        >
+          不註冊，直接試用
+        </button>
+        <p className={styles.note}>試用帳號附範例任務，24 小時後自動刪除。</p>
+        <div className={styles.divider}>或使用帳號</div>
         <div className={styles.tabs} role="tablist" aria-label="登入或註冊">
           {MODES.map(({ mode: m, label }) => (
             <button

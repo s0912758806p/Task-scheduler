@@ -1,10 +1,14 @@
 // Better Auth setup (spec §8; email/password per 2026-11-24-email-password-login-design §5.1).
-// - buildAuthOptions(env, db): pure option builder. Three ways to sign in:
+// - buildAuthOptions(env, db): pure option builder. Four ways to sign in:
 //   * Email/password, enabled in every environment: passwords 8–128 characters, no email
 //     verification (users are created with emailVerified = false), signed in right after sign-up.
 //     Emails are stored lower-cased, so sign-in matches them case-insensitively.
 //   * GitHub and Google OAuth, each only when both its client id and secret are set
 //     (getEnabledSocialProviders).
+//   * One-click trial (anonymous plugin, POST /sign-in/anonymous): creates a guest user named
+//     「訪客」 with a placeholder @guest.invalid email and is_anonymous = true. Guests live 24 hours
+//     (services/guests.ts); creating a guest first deletes the expired ones. When a guest signs up
+//     or signs in for real, the plugin deletes the guest account (nothing is carried over).
 //   Implicit account linking is on but no provider is "trusted": a new GitHub/Google identity
 //   joins an existing user only when the provider reports the email as verified AND the existing
 //   user's email is verified (Better Auth's requireLocalEmailVerified default). Password users are
@@ -12,7 +16,7 @@
 //   user.email is unique, so no second user is created).
 //   Rate limiting (off when NODE_ENV === 'test') keeps its counters in the rate_limit table,
 //   keyed by client IP (x-forwarded-for) + path: 100 requests / 60 s by default, 5 for
-//   /sign-in/email and 3 for /sign-up/email; over the limit Better Auth answers 429 with
+//   /sign-in/email and 3 each for /sign-up/email and /sign-in/anonymous; over the limit Better Auth answers 429 with
 //   X-Retry-After (seconds). Rate limiting only applies to requests through auth.handler, not
 //   to direct auth.api calls.
 //   The user.create.before hook trims the name: email sign-ups with a blank or over-60-character
@@ -33,7 +37,8 @@
 // - isAllowedImage(image): the image rule above.
 // - getAuth(): the Better Auth instance, built on first call from process.env + getDb() and cached.
 //   Nothing is constructed at import time, so `next build` works without any env.
-// - getSessionUser(): current user from the request cookies (next/headers), or null.
+// - getSessionUser(): current user from the request cookies (next/headers), or null; isAnonymous
+//   tells a trial account apart.
 // - requireUser(): same, but throws ApiError(401, 'UNAUTHENTICATED') when signed out; every API
 //   handler calls it first.
 import {
@@ -45,13 +50,22 @@ import {
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
+import { anonymous } from 'better-auth/plugins';
 import { headers } from 'next/headers';
 import { getDb, type DB } from '@/server/db';
 import * as schema from '@/server/db/schema';
 import { ApiError } from '@/server/errors';
 import { ensureDefaultBoard } from '@/server/services/boards';
+import { GUEST_NAME, purgeExpiredGuests } from '@/server/services/guests';
 
-export type SessionUser = { id: string; email: string; name: string; image: string | null };
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  image: string | null;
+  /** True for a one-click trial account (deleted 24 h after creation). */
+  isAnonymous?: boolean;
+};
 
 export type SocialProvider = 'github' | 'google';
 
@@ -160,6 +174,7 @@ export function buildAuthOptions(env: NodeJS.ProcessEnv, db: DB): BetterAuthOpti
       customRules: {
         '/sign-in/email': { window: 60, max: 5 },
         '/sign-up/email': { window: 60, max: 3 },
+        '/sign-in/anonymous': { window: 60, max: 3 },
       },
     },
     databaseHooks: {
@@ -179,12 +194,16 @@ export function buildAuthOptions(env: NodeJS.ProcessEnv, db: DB): BetterAuthOpti
           },
           after: async (user) => {
             await ensureDefaultBoard(db, user.id);
+            if ((user as { isAnonymous?: boolean | null }).isAnonymous) await purgeExpiredGuests(db);
           },
         },
         update: { before: checkUserUpdate },
       },
     },
-    plugins: [nextCookies()],
+    plugins: [
+      anonymous({ generateName: () => GUEST_NAME, emailDomainName: 'guest.invalid' }),
+      nextCookies(),
+    ],
   };
 }
 
@@ -206,7 +225,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, email, name, image } = session.user;
-  return { id, email, name, image: image ?? null };
+  const isAnonymous = Boolean((session.user as { isAnonymous?: boolean | null }).isAnonymous);
+  return { id, email, name, image: image ?? null, isAnonymous };
 }
 
 export async function requireUser(): Promise<SessionUser> {
