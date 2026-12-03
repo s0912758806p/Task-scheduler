@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   auto-maintain:
-    if: contains(github.actor, 'Gr925-auto-bot-project')
+    if: github.actor == 'Gr925-auto-bot-project'
     runs-on: ubuntu-latest
     steps:
       - name: Auto-Approve Pull Request

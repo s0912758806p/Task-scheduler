@@ -10,6 +10,7 @@ export const BOARD_NAME_MAX = 60;
 export const TAG_MAX_LEN = 30;
 export const TAGS_MAX = 20;
 export const SUBTASKS_MAX = 50;
+export const DEPENDS_ON_MAX = 50;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -76,7 +77,7 @@ const taskFields = {
   dueDate,
   tags,
   subtasks,
-  dependsOn: z.array(z.uuid()),
+  dependsOn: z.array(z.uuid()).max(DEPENDS_ON_MAX),
   position: z.number().finite(),
 };
 

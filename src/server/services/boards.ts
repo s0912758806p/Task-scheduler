@@ -1,8 +1,8 @@
 // Board business logic (spec §7). Every function takes (db, userId, …); a board that does not exist
 // or belongs to someone else (or a non-UUID id) is ApiError 404 NOT_FOUND, never 403.
 // listBoards calls ensureDefaultBoard first (fallback if the sign-up hook failed), then returns the
-// user's boards by position with openCount = non-deleted, non-done tasks. createBoard appends at
-// last position + POSITION_STEP. deleteBoard hard-deletes (tasks cascade) inside a transaction that
+// user's boards by position with openCount = non-deleted, non-done tasks. createBoard checks the
+// per-user board quota (services/quota.ts) and appends at last position + POSITION_STEP. deleteBoard hard-deletes (tasks cascade) inside a transaction that
 // locks the user's boards, and refuses the last board with 409 LAST_BOARD.
 // ensureDefaultBoard gives a user with no boards an empty 「我的看板」
 // (position POSITION_STEP); users who already have any board are left untouched. Called from the
@@ -15,6 +15,7 @@ import type { boardCreate, boardUpdate } from '@/lib/validation';
 import { ApiError } from '@/server/errors';
 import type { DB } from '@/server/db';
 import { boards } from '@/server/db/schema';
+import { assertBoardQuota } from '@/server/services/quota';
 
 export const DEFAULT_BOARD_NAME = '我的看板';
 
@@ -84,6 +85,7 @@ export async function listBoards(db: DB, userId: string): Promise<Board[]> {
 }
 
 export async function createBoard(db: DB, userId: string, input: BoardCreateInput): Promise<Board> {
+  await assertBoardQuota(db, userId);
   const [last] = await db
     .select({ position: boards.position })
     .from(boards)

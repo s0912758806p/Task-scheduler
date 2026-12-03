@@ -13,6 +13,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public details?: unknown,
+    /** Extra response headers (e.g. Retry-After on 429). */
+    public headers?: Record<string, string>,
   ) {
     super(message);
     this.name = 'ApiError';

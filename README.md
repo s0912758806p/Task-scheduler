@@ -96,6 +96,12 @@
 **出現「嘗試太多次，請 N 秒後再試」？**
 為了防止有人亂猜密碼，同一個網路位址（IP）每分鐘最多嘗試登入 5 次、註冊 3 次。等畫面上的秒數過了再試就好。
 
+**出現「操作太頻繁，請稍後再試」？**
+為了保護網站，每個帳號每分鐘最多做 120 次新增、修改、移動或刪除，匯入最多 5 次。等一分鐘再試就好，正常使用不會碰到。
+
+**出現「每個帳號最多 100 個看板」或「任務數量已達上限」？**
+每個帳號最多 100 個看板、20,000 筆任務。刪除的任務在 24 小時內還能復原，這段期間也算在 20,000 筆裡，24 小時後才會真正清掉。
+
 **出現「email 或密碼錯誤」？**
 可能是 email 打錯，也可能是密碼錯。為了不讓別人藉此打聽誰有註冊，畫面不會告訴你是哪一個。注意密碼前後的空白也算在密碼裡。
 
@@ -112,7 +118,7 @@
 
 - **只有你看得到你的資料**：每一次讀寫都會先確認是你本人登入，別人的看板對你來說就像不存在。
 - **密碼不會以明文保存**：密碼經過單向雜湊（scrypt）才存起來，連管理者也看不到你的密碼。網站不會用任何方式向你索取密碼，請不要把密碼告訴任何人。
-- **防暴力破解**：登入與註冊都有嘗試次數限制（見上方常見問題）。
+- **防暴力破解與濫用**：登入與註冊都有嘗試次數限制；新增、修改和匯入也有每分鐘次數與每個帳號的數量上限（見上方常見問題）。
 - **帳號不會被亂合併**：只有兩邊都確認過的同一個 email，才會把 GitHub 和 Google 登入視為同一人；用 email＋密碼註冊的帳號不會被自動合併。
 - **發現安全問題？** 請私下聯絡作者，不要開公開的 issue。
 
@@ -144,6 +150,9 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 - **資料隔離。** 每個 API 都先確認登入（未登入回 401），所有資料庫查詢都以登入者的 id 篩選，別人的看板或任務 id 一律當作不存在（404）。
 - **登入。** Better Auth：email／密碼在所有環境啟用（密碼 8–128 字元、以 scrypt 雜湊、不驗證 email）；GitHub／Google 只有 client id 與 secret 都設定時才啟用並顯示按鈕。帳號合併需要雙方 email 都已驗證，所以 email／密碼帳號不會和 GitHub／Google 自動合併。
 - **嘗試次數限制。** 同一個 IP 每 60 秒最多登入 5 次、註冊 3 次，超過回 429 並帶 `X-Retry-After`。計數存在資料庫的 `rate_limit` 表，serverless 的多個實例共用。登入失敗不區分 email 不存在或密碼錯誤；註冊時會告知 email 已註冊（受上述次數限制）。
+- **每位使用者的次數與數量上限。** 所有 POST／PATCH／DELETE 的 `/api/*` 以使用者 id 計數：一般寫入每 60 秒 120 次，兩個匯入端點每 60 秒 5 次，超過回 429 `RATE_LIMITED` 並帶 `Retry-After`（`src/server/rateLimit.ts`，同樣存在 `rate_limit` 表，key 為 `user:<id>|<bucket>`）。每個帳號最多 100 個看板、20,000 筆任務列（含軟刪除），超過回 409 `BOARD_LIMIT_REACHED`／`TASK_LIMIT_REACHED`；檢查前先清掉軟刪除超過 24 小時的任務（`src/server/services/quota.ts`）。
+- **匯入的成本上限。** 每筆任務最多 50 個前置任務（API 與匯入都適用，匯入多的會略過並警告）；循環檢查對整個檔案只做一次線性掃描；舊版 localStorage 匯入最多 100 個看板，超過回 413 `TOO_MANY_BOARDS`。
+- **GitHub Actions。** workflow 裡的 commit 訊息、作者名稱、分支名稱等外部可控的值一律經 `env:` 傳入 shell，不直接展開在 `run:` 指令裡；機器人帳號以完全相符比對。
 - **輸入檢查。** API 請求一律經過 zod 驗證並限制長度與數量；登入後的跳轉只接受站內路徑。email／密碼註冊與修改個人資料（含 Better Auth 內建的 `/api/auth/update-user`）時，名稱去頭尾空白後須為 1–60 字、email 最多 254 字元（僅 email／密碼註冊）、頭像只接受 `https://` 開頭且最多 2048 字元的網址（email／密碼註冊不收頭像）。GitHub／Google 建立的帳號名稱一樣截到 60 字，email 與頭像照 provider 提供的值儲存。
 - **預覽部署受保護。** Vercel 的 Preview 網址開啟部署保護，只有專案成員能看；Preview 與 Production 使用不同的資料庫。
 
@@ -199,7 +208,7 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 
 ### 部署到 Vercel
 
-1. 把專案匯入 Vercel。`vercel.json` 已指定 framework（Next.js）、輸出目錄 `.next`，以及 build 指令 `npm run db:migrate && npm run build`。
+1. 把專案匯入 Vercel。`vercel.json` 已指定 framework（Next.js）、輸出目錄 `.next`、build 指令 `npm run db:migrate && npm run build`，以及 `ignoreCommand`（commit 只改了 `docs/uptime.md` 時跳過建置）。
 2. 接上 Neon，**正式與非正式各用一個資料庫**（Vercel CLI 需 47 版以上，可用 `npx vercel@latest`）：
    - 正式：`vercel integration add neon --billing-plan free_v3 --meta region=sin1 -e production`
    - Preview 與本機開發：`vercel integration add neon --name task-scheduler-preview --billing-plan free_v3 --meta region=sin1 --meta auth=false -e preview -e development`
@@ -209,6 +218,14 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 4. （選填）要提供 GitHub／Google 登入時，把 OAuth 的 callback 設成正式網域：`https://task-scheduler-rouge-gr925.vercel.app/api/auth/callback/github`、`…/api/auth/callback/google`。Preview 網址每次部署都不同，所以 OAuth 登入只在正式網址可用。
 5. 部署。migration 失敗會讓部署失敗，不會上線。
 6. 部署後檢查執行期 log 沒有 `Rate limiting could not determine a client IP`。讀不到用戶端 IP 時，Better Auth 會讓所有人共用同一個計數，任何人每分鐘送 5 次登入就能把所有人鎖住；若出現這行，請在 Better Auth 設定的 `advanced.ipAddress.ipAddressHeaders` 指定 `x-vercel-forwarded-for` 等 Vercel 提供的標頭。
+
+### 每日健康檢查
+
+[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/auth/ok`，把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
+
+- 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
+- 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。
+- 任一項檢查不是 200 時，照樣記錄，但這次執行會標成失敗，GitHub 會寄通知信。
 
 ### 管理者：處理被搶註的 email
 
