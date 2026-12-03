@@ -108,7 +108,7 @@ describe('export everything', () => {
     await seed(y, [{ title: 'Y 二', dependsOn: [y1] }, { title: 'Y 已刪', deletedAt: new Date() }]);
     await h.db.insert(tasks).values({ userId: b.id, boardId: bBoard, title: 'B 的任務', position: 1024 });
 
-    const res = await exportAllRoute();
+    const res = await exportAllRoute(new Request('http://localhost/api/export'));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect(res.headers.get('content-disposition')).toMatch(
@@ -125,10 +125,21 @@ describe('export everything', () => {
 
   it('each board entry imports into a board as it is', async () => {
     await seed(y, [{ title: 'Y 一' }, { title: 'Y 二' }]);
-    const file = exportAccountFile.parse(JSON.parse(await (await exportAllRoute()).text()));
+    const file = exportAccountFile.parse(JSON.parse(await (await exportAllRoute(new Request('http://localhost/api/export'))).text()));
     const res = await imp(x, { timeZone: TZ, file: file.boards[1] });
     expect(res.status).toBe(200);
     expect((await live(x)).map((t) => t.title).sort()).toEqual(['Y 一', 'Y 二']);
+  });
+
+  it('a user with no board yet gets the default board named for the request language', async () => {
+    const c = await seedUser(h.db);
+    loginAs(c);
+    const en = await call(exportAllRoute, { method: 'GET', url: '/api/export', headers: { 'accept-language': 'en' } });
+    expect(en.body.boards.map((bf: { board: { name: string } }) => bf.board.name)).toEqual(['My board']);
+    const d = await seedUser(h.db);
+    loginAs(d);
+    const zh = await call(exportAllRoute, { method: 'GET', url: '/api/export' });
+    expect(zh.body.boards.map((bf: { board: { name: string } }) => bf.board.name)).toEqual(['我的看板']);
   });
 
   it('401 when signed out', async () => {

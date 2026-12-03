@@ -5,7 +5,8 @@
 //   dependsOn only lists ids that are part of the file.
 // - exportAccount: everything the user owns in one file (format 'task-scheduler-account' v1):
 //   account { name, email, image? } plus one v2 board file per board in sidebar order (each entry
-//   imports into a board as it is). No password hash, sessions or linked OAuth accounts.
+//   imports into a board as it is; a user with no board yet gets the default one, named for the
+//   request's locale). No password hash, sessions or linked OAuth accounts.
 // - importBoard: one transaction with the board row locked. The board's live tasks are soft-deleted
 //   (their ids come back as `replaced`, for undo), the file's tasks are inserted with new ids,
 //   positions per status column in file order (POSITION_STEP spacing), completedAt from the file
@@ -95,9 +96,12 @@ export async function exportBoard(db: DB, userId: string, boardId: string): Prom
   return toBoardFile(board.name, rows, new Date().toISOString());
 }
 
-/** Everything the user owns: account (name, email, image) plus one v2 board file per board. */
-export async function exportAccount(db: DB, user: SessionUser): Promise<ExportAccountFile> {
-  const list = await listBoards(db, user.id);
+/**
+ * Everything the user owns: account (name, email, image) plus one v2 board file per board. A user
+ * with no board yet gets the default one, named for `locale` (the request's language).
+ */
+export async function exportAccount(db: DB, user: SessionUser, locale: Locale = 'zh-TW'): Promise<ExportAccountFile> {
+  const list = await listBoards(db, user.id, locale);
   const rows = await db.select().from(tasks).where(and(eq(tasks.userId, user.id), isNull(tasks.deletedAt)));
   const byBoard = new Map<string, (typeof rows)[number][]>();
   for (const row of rows) byBoard.set(row.boardId, [...(byBoard.get(row.boardId) ?? []), row]);
