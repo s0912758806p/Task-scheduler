@@ -7,12 +7,15 @@
 //   (their ids come back as `replaced`, for undo), the file's tasks are inserted with new ids,
 //   positions per status column in file order (POSITION_STEP spacing), completedAt from the file
 //   (a done task without one gets now). dependsOn is remapped by sourceId, unmapped ids are dropped
-//   silently, edges that would close a cycle are dropped with a warning (「第 N 筆」 counts the
-//   tasks that survived normalisation). Other boards are untouched.
+//   silently, edges that close a cycle are dropped with a warning (「第 N 筆」 counts the tasks
+//   that survived normalisation; see dropCycleEdges — one linear pass, so a hostile file cannot
+//   make the check quadratic). Other boards are untouched.
 // - importLocal: old localStorage data in one transaction. If the legacy data has a 'default'
 //   board and the user has exactly one board with no tasks at all (deleted ones count), that board
 //   receives the 'default' tasks; every other legacy board becomes a new board.
-// - More than MAX_IMPORT_TASKS raw rows → 413 TOO_MANY_TASKS (counted before normalisation).
+// - More than MAX_IMPORT_TASKS raw rows → 413 TOO_MANY_TASKS (counted before normalisation);
+//   more than MAX_LEGACY_BOARDS legacy boards → 413 TOO_MANY_BOARDS. Both imports check the
+//   per-user task quota (services/quota.ts) and importLocal's new boards the board quota.
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { normalizeImportFile, normalizeLocalStorage, type ImportTask } from '@/lib/legacy';
@@ -23,9 +26,52 @@ import type { DB } from '@/server/db';
 import { boards, tasks } from '@/server/db/schema';
 import { ApiError } from '@/server/errors';
 import { assertBoardOwned, createBoard, listBoards } from '@/server/services/boards';
-import { checkDependencies, lockBoard, toApiTask, toDbStatus } from '@/server/services/tasks';
+import { assertTaskQuota } from '@/server/services/quota';
+import { lockBoard, toApiTask, toDbStatus } from '@/server/services/tasks';
 
 export const MAX_IMPORT_TASKS = 2000;
+
+/**
+ * Removes the dependency edges that close a cycle, in one O(rows + edges) pass. `edges[i]` lists
+ * the row indexes row i depends on. Rows are walked depth-first in file order and each row's edges
+ * in their own order; an edge back to a row still on the current path (or to itself) is dropped and
+ * reported through onDrop(row) — once per dropped edge, in row order. Returns the kept edges.
+ */
+export function dropCycleEdges(edges: number[][], onDrop: (row: number) => void): number[][] {
+  const kept = edges.map(() => [] as number[]);
+  const dropped = edges.map(() => 0);
+  const state = new Uint8Array(edges.length); // 0 unvisited, 1 on the current path, 2 finished
+  for (let root = 0; root < edges.length; root++) {
+    if (state[root] !== 0) continue;
+    const stack: Array<[row: number, next: number]> = [[root, 0]];
+    state[root] = 1;
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      const [row, next] = top;
+      if (next === edges[row].length) {
+        state[row] = 2;
+        stack.pop();
+        continue;
+      }
+      top[1] = next + 1;
+      const dep = edges[row][next];
+      if (kept[row].includes(dep)) continue;
+      if (state[dep] === 1) {
+        dropped[row] += 1;
+        continue;
+      }
+      kept[row].push(dep);
+      if (state[dep] === 0) {
+        state[dep] = 1;
+        stack.push([dep, 0]);
+      }
+    }
+  }
+  dropped.forEach((n, row) => {
+    for (let k = 0; k < n; k++) onDrop(row);
+  });
+  return kept;
+}
 const STATUS_ORDER: TaskStatus[] = ['todo', 'in-progress', 'done'];
 
 type Result = { imported: string[]; replaced: string[]; warnings: string[] };
@@ -89,24 +135,12 @@ async function insertTasks(
   warnings: string[],
 ): Promise<string[]> {
   const ids = list.map(() => randomUUID());
-  const newId = new Map(list.map((t, i) => [t.sourceId, ids[i]]));
-  const graph = new Map<string, { dependsOn: string[] }>(ids.map((id) => [id, { dependsOn: [] }]));
-  list.forEach((t, i) => {
-    for (const src of t.dependsOnSourceIds) {
-      const dep = newId.get(src);
-      if (dep === undefined) continue;
-      try {
-        checkDependencies(ids[i], [dep], graph);
-      } catch (err) {
-        if (err instanceof ApiError && err.code === 'DEPENDENCY_CYCLE') {
-          warnings.push(`第 ${i + 1} 筆：前置任務形成循環，已移除`);
-          continue;
-        }
-        throw err;
-      }
-      graph.get(ids[i])!.dependsOn.push(dep);
-    }
-  });
+  const index = new Map(list.map((t, i) => [t.sourceId, i]));
+  const edges = list.map((t) =>
+    t.dependsOnSourceIds.map((src) => index.get(src)).filter((j): j is number => j !== undefined),
+  );
+  const kept = dropCycleEdges(edges, (row) => warnings.push(`第 ${row + 1} 筆：前置任務形成循環，已移除`));
+  const dependsOnOf = kept.map((row) => row.map((j) => ids[j]));
 
   const next = new Map<TaskStatus, number>();
   const now = new Date();
@@ -124,7 +158,7 @@ async function insertTasks(
       dueDate: t.dueDate,
       tags: t.tags,
       subtasks: t.subtasks,
-      dependsOn: graph.get(ids[i])!.dependsOn,
+      dependsOn: dependsOnOf[i],
       position,
       completedAt: t.status === 'done' ? (t.completedAt ? new Date(t.completedAt) : now) : null,
       createdAt: new Date(t.createdAt),
@@ -146,6 +180,7 @@ export async function importBoard(
   const { tasks: list, warnings } = normalizeImportFile(raw, timeZone);
   return db.transaction(async (tx) => {
     await lockBoard(tx, boardId);
+    await assertTaskQuota(tx, userId, list.length);
     const replaced = await tx
       .update(tasks)
       .set({ deletedAt: new Date() })
@@ -173,6 +208,11 @@ export async function importLocal(
       .from(boards)
       .where(eq(boards.userId, userId))
       .for('update');
+    await assertTaskQuota(
+      tx,
+      userId,
+      legacy.boards.reduce((n, b) => n + legacy.tasksByBoard[b.sourceId].tasks.length, 0),
+    );
     let reusable: string | null = null;
     if (owned.length === 1 && legacy.boards.some((b) => b.sourceId === 'default')) {
       const any = await tx

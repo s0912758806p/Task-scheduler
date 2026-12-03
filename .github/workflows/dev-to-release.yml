@@ -17,11 +17,18 @@ jobs:
       # 添加調試步驟
       - name: Debug Information
         run: |
-          echo "Event: ${{ github.event_name }}"
-          echo "Actor: ${{ github.actor }}"
-          echo "Ref: ${{ github.ref }}"
-          echo "Commit Message: ${{ github.event.head_commit.message }}"
-          echo "Repository: ${{ github.repository }}"
+          echo "Event: $EVENT_NAME"
+          echo "Actor: $ACTOR"
+          echo "Ref: $REF"
+          echo "Commit Message: $COMMIT_MESSAGE"
+          echo "Repository: $REPOSITORY"
+        # Untrusted values (commit message, actor) go through env, never into the script text.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          REF: ${{ github.ref }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          REPOSITORY: ${{ github.repository }}
 
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -40,8 +47,11 @@ jobs:
       # 設置 Git 配置以使用原始提交者信息
       - name: Configure Git
         run: |
-          git config --global user.name "${{ steps.last-commit.outputs.name }}"
-          git config --global user.email "${{ steps.last-commit.outputs.email }}"
+          git config --global user.name "$COMMITTER_NAME"
+          git config --global user.email "$COMMITTER_EMAIL"
+        env:
+          COMMITTER_NAME: ${{ steps.last-commit.outputs.name }}
+          COMMITTER_EMAIL: ${{ steps.last-commit.outputs.email }}
 
       # 檢查是否已有 PR
       - name: Check if PR exists
@@ -97,4 +107,6 @@ jobs:
       - name: Output PR Info
         if: steps.cpr.outputs.pull-request-url
         run: |
-          echo "✅ Auto PR created: ${{ steps.cpr.outputs.pull-request-url }}"
+          echo "✅ Auto PR created: $PR_URL"
+        env:
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}

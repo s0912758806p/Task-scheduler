@@ -6,6 +6,7 @@ import { msToLocalISO } from '@/lib/dates';
 import { renumber } from '@/lib/position';
 import type { Priority, Subtask, TaskStatus } from '@/lib/types';
 import {
+  DEPENDS_ON_MAX,
   DESCRIPTION_MAX,
   SUBTASKS_MAX,
   TAGS_MAX,
@@ -36,6 +37,8 @@ export interface NormalizedImport {
   warnings: string[];
 }
 
+/** Upper bound on legacy boards in one /api/import/local body (raw entries, before de-duplication). */
+export const MAX_LEGACY_BOARDS = 100;
 const DEFAULT_BOARD = 'default';
 const DEFAULT_BOARD_NAME = '我的看板';
 const STATUSES: readonly string[] = ['todo', 'in-progress', 'done'];
@@ -142,6 +145,10 @@ function normalizeRow(
   const dependsOnSourceIds = Array.isArray(deps)
     ? [...new Set(deps.filter((d): d is string | number => typeof d === 'string' || typeof d === 'number').map(String))]
     : [];
+  if (dependsOnSourceIds.length > DEPENDS_ON_MAX) {
+    warnings.push(`${label}：前置任務超過 ${DEPENDS_ON_MAX} 個，多出的已略過`);
+    dependsOnSourceIds.length = DEPENDS_ON_MAX;
+  }
   const sid = raw.id;
   const sourceId = typeof sid === 'string' || typeof sid === 'number' ? String(sid) : String(index + 1);
 
@@ -215,11 +222,16 @@ export function normalizeLocalStorage(
   assertTimeZone(timeZone);
   const boards: Array<{ sourceId: string; name: string }> = [];
   const list = isRec(raw.boards) && Array.isArray(raw.boards.boards) ? raw.boards.boards : [];
+  if (list.length > MAX_LEGACY_BOARDS) {
+    throw new ApiError(413, 'TOO_MANY_BOARDS', `舊資料的看板超過 ${MAX_LEGACY_BOARDS} 個，無法匯入`);
+  }
+  const seen = new Set<string>();
   for (const b of list) {
     if (!isRec(b) || (typeof b.id !== 'string' && typeof b.id !== 'number')) continue;
     const nm = typeof b.name === 'string' ? b.name.trim().slice(0, 60) : '';
     const sourceId = String(b.id);
-    if (!nm || boards.some((x) => x.sourceId === sourceId)) continue;
+    if (!nm || seen.has(sourceId)) continue;
+    seen.add(sourceId);
     boards.push({ sourceId, name: nm });
   }
   if (boards.length === 0) boards.push({ sourceId: DEFAULT_BOARD, name: DEFAULT_BOARD_NAME });
