@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Phone layout (spec §9 「手機」, < 768px): one column at a time behind a segmented control, no drag and
-// drop, ☰ 看板名稱▾ 🔍 header, floating 新增任務 button. jsdom has no layout, so the 375px "no horizontal
+// drop, ☰ 看板名稱▾ ↶ ↷ 🔍 header, floating 新增任務 button. jsdom has no layout, so the 375px "no horizontal
 // scroll" check is manual (see the Task 16 report); here: structure and behaviour.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -154,6 +154,22 @@ describe('BoardView on a phone', () => {
     expect(store.getState().ui.sidebarOpen).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: '搜尋與指令' }));
     expect(store.getState().ui.paletteOpen).toBe(true);
+  });
+
+  it('復原 / 重做 sit in the header row, so the toolbar keeps only 篩選 / 排序 / 選取', async () => {
+    renderBoard();
+
+    await screen.findByRole('heading', { level: 1, name: /我的看板/ });
+    const headerRow = screen.getByRole('button', { name: '搜尋與指令' }).parentElement!;
+    expect(within(headerRow).getByRole('button', { name: '復原（⌘Z）' })).toBeTruthy();
+    expect(within(headerRow).getByRole('button', { name: '重做（⌘⇧Z）' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: '復原（⌘Z）' })).toHaveLength(1);
+    const toolbar = screen.getByRole('button', { name: /^選取/ }).parentElement!;
+    expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      '篩選',
+      '排序：手動',
+      '選取',
+    ]);
   });
 
   it('the card 「→」 moves a task on (no drag needed)', async () => {

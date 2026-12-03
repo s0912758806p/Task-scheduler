@@ -5,8 +5,9 @@
 // search input [data-search-input] autofocuses on every open; the button shows how many popover
 // filters are set), 排序：手動／優先級／截止日 (uiSlice.sort), 選取 (toggleBatch), 復原 / 重做
 // (useUndo; disabled when that side is empty) and 新增任務 (onNewTask).
-// Phones (< 768px, useMediaQuery): the heading becomes 「☰ 看板名稱▾ 🔍」 — ☰ and the board name open the
-// sidebar drawer (setSidebarOpen), 🔍 opens the ⌘K palette; 新增任務 is left to BoardView's FAB.
+// Phones (< 768px, useMediaQuery): the heading becomes 「☰ 看板名稱▾ ↶ ↷ 🔍」 — ☰ and the board name open
+// the sidebar drawer (setSidebarOpen), 復原 / 重做 move up into this row so the toolbar below keeps
+// 篩選 / 排序 / 選取 on one line at 375px, 🔍 opens the ⌘K palette; 新增任務 is left to BoardView's FAB.
 // Batch mode: 「已選 N 筆」 + 移至待處理 / 移至進行中 / 移至已完成 / 刪除 (disabled with nothing
 // selected; onBatchMove / onBatchDelete) + 取消 (toggleBatch, which clears the selection).
 import { Dropdown, Popover } from 'antd';
@@ -47,6 +48,29 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
   const activeFilters = popoverFilterCount(filters);
   const mobile = useMediaQuery(MOBILE_QUERY);
 
+  const undoRedo = (className: string, size: number) => (
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label="復原（⌘Z）"
+        disabled={!canUndo}
+        onClick={() => void undo()}
+      >
+        <IconUndo size={size} />
+      </button>
+      <button
+        type="button"
+        className={className}
+        aria-label="重做（⌘⇧Z）"
+        disabled={!canRedo}
+        onClick={() => void redo()}
+      >
+        <IconRedo size={size} />
+      </button>
+    </>
+  );
+
   return (
     <header className={styles.bar}>
       {mobile ? (
@@ -70,6 +94,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
               <span aria-hidden="true">▾</span>
             </button>
           </h1>
+          {undoRedo(styles.barIcon, 18)}
           <button
             type="button"
             className={styles.barIcon}
@@ -146,31 +171,16 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
             <IconSelect size={15} />
             選取
           </button>
-          <span className={styles.divider} aria-hidden="true" />
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="復原（⌘Z）"
-            disabled={!canUndo}
-            onClick={() => void undo()}
-          >
-            <IconUndo size={15} />
-          </button>
-          <button
-            type="button"
-            className={styles.iconButton}
-            aria-label="重做（⌘⇧Z）"
-            disabled={!canRedo}
-            onClick={() => void redo()}
-          >
-            <IconRedo size={15} />
-          </button>
           {!mobile && (
-            <button type="button" className={styles.primary} onClick={onNewTask}>
-              <IconPlus size={15} />
-              新增任務
-              <kbd className={styles.kbd}>N</kbd>
-            </button>
+            <>
+              <span className={styles.divider} aria-hidden="true" />
+              {undoRedo(styles.iconButton, 15)}
+              <button type="button" className={styles.primary} onClick={onNewTask}>
+                <IconPlus size={15} />
+                新增任務
+                <kbd className={styles.kbd}>N</kbd>
+              </button>
+            </>
           )}
         </div>
       )}
