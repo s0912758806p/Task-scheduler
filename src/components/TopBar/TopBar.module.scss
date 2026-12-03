@@ -174,7 +174,7 @@
   }
 }
 
-// ---- phone header: ☰ 看板名稱▾ 🔍 ----
+// ---- phone header: ☰ 看板名稱▾ ↶ ↷ 🔍 ----
 
 .mobileBar {
   display: flex;
@@ -195,6 +195,11 @@
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
 }
 
 .mobileTitle {
