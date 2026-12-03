@@ -1,0 +1,20 @@
+// Language switch: plain text button, 34px high (≥44px on touch screens).
+.switch {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
