@@ -1,6 +1,9 @@
 // Traditional Chinese dictionary: the source of truth for the `Messages` shape. The English
 // dictionary is typed as Widen<typeof zhTW>, so a missing/extra key or different function
 // parameters fail `tsc`. Each feature adds its own section here and in en.ts.
+import type { ApiErrorCode } from '../../apiErrorCodes';
+import type { ImportWarningCode } from '../../importWarnings';
+
 export const zhTW = {
   common: {
     appName: '任務排程器',
@@ -15,4 +18,69 @@ export const zhTW = {
       '用看板管理待辦：待處理／進行中／已完成三欄拖曳、今日焦點彙整逾期與到期任務、⌘K 指令面板，資料雲端同步。免註冊即可一鍵試用。',
     ogLocale: 'zh_TW',
   },
+  errors: {
+    generic: (status: number | string) => `發生錯誤（${status}）`,
+    taskGone: '這筆任務已不存在',
+    codes: {
+      BOARD_LIMIT_REACHED: '看板數量已達每個帳號的上限',
+      CROSS_ORIGIN: '不接受來自其他網站的請求',
+      DEPENDENCY_CYCLE: '前置任務不能包含自己或形成循環',
+      DUPLICATE_ID: '這個任務 id 已經存在',
+      INVALID_DEPENDENCY: '前置任務必須是同一個看板上未刪除的任務',
+      INVALID_IMPORT_FILE: '匯入檔案格式無法辨識',
+      INVALID_JSON: '請求內容不是有效的 JSON',
+      INVALID_POSITION: '插入位置的任務不在目標欄位中',
+      INVALID_TIME_ZONE: '時區無效',
+      LAST_BOARD: '至少要保留一個看板',
+      NOT_FOUND: '找不到這個項目',
+      PAYLOAD_TOO_LARGE: '請求內容太大',
+      RATE_LIMITED: '操作太頻繁，請稍後再試',
+      TASK_BLOCKED: '這個任務還在等待前置任務完成',
+      TASK_LIMIT_REACHED: '任務數量已達每個帳號的上限（含 24 小時內刪除、仍可復原的任務）',
+      TOO_MANY_BOARDS: '舊資料的看板數量太多，無法匯入',
+      TOO_MANY_TASKS: '一次匯入的任務數量太多，請分批匯入',
+      UNAUTHENTICATED: '請先登入',
+      UNSUPPORTED_MEDIA_TYPE: '請求內容必須是 JSON（Content-Type: application/json）',
+      VALIDATION_ERROR: '輸入資料格式不正確',
+      INTERNAL_ERROR: '伺服器發生錯誤，請稍後再試',
+    } satisfies Record<ApiErrorCode, string>,
+  },
+  auth: {
+    errors: {
+      generic: '登入失敗，請再試一次。',
+      // The last sentence is for someone whose email another person registered first (emails are
+      // not verified); the admin checks ownership and releases the email (README 「登入與帳號連結」).
+      notLinked:
+        '這個 email 已經用另一種方式註冊過，且尚未驗證，因此無法自動合併。請改用當初的方式登入。如果你沒有用這個 email 註冊過，請聯絡管理者。',
+      alreadyRegistered: '這個 email 已經註冊過，請直接登入（如果當初是用 GitHub 或 Google，請按下方按鈕）',
+      passwordLength: '密碼需為 8 到 128 個字元',
+      invalidCredentials: 'email 或密碼錯誤',
+      invalidEmail: 'email 格式不正確',
+      invalidName: '名稱格式不正確',
+      invalidImage: '圖片格式不正確',
+      tooMany: (seconds?: string) => (seconds ? `嘗試太多次，請 ${seconds} 秒後再試` : '嘗試太多次，請稍後再試'),
+    },
+  },
+  deleteAccount: {
+    errors: {
+      invalidPassword: '密碼不正確',
+      passwordRequired: '請輸入密碼',
+      sessionExpired: '為了安全，請先登出再重新登入，然後再刪除帳號',
+      tooMany: '嘗試太多次，請稍後再試',
+      generic: '刪除失敗，請稍後再試',
+    },
+  },
+  importWarnings: {
+    INVALID_ROW: (row: number) => `第 ${row} 筆：格式無效，已略過`,
+    MISSING_TITLE: (row: number) => `第 ${row} 筆：缺少標題，已略過`,
+    TITLE_TRUNCATED: (row: number, limit?: number) => `第 ${row} 筆：標題超過 ${limit} 字，已截斷`,
+    DESCRIPTION_TRUNCATED: (row: number, limit?: number) => `第 ${row} 筆：描述超過 ${limit} 字，已截斷`,
+    INVALID_STATUS: (row: number) => `第 ${row} 筆：狀態無效，已設為「待辦」`,
+    INVALID_PRIORITY: (row: number) => `第 ${row} 筆：優先級無效，已設為「中」`,
+    INVALID_DUE_DATE: (row: number) => `第 ${row} 筆：到期日無效，已清除`,
+    SUBTASKS_TRUNCATED: (row: number, limit?: number) => `第 ${row} 筆：子任務超過 ${limit} 筆，多出的已略過`,
+    TAGS_TRUNCATED: (row: number, limit?: number) => `第 ${row} 筆：標籤超過 ${limit} 個，多出的已略過`,
+    DEPENDENCIES_TRUNCATED: (row: number, limit?: number) => `第 ${row} 筆：前置任務超過 ${limit} 個，多出的已略過`,
+    CYCLE_DROPPED: (row: number) => `第 ${row} 筆：前置任務形成循環，已移除`,
+  } satisfies Record<ImportWarningCode, (row: number, limit?: number) => string>,
 } as const;

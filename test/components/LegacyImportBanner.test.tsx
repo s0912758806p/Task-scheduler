@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from '@/client/undo';
 import { LegacyImportBanner } from '@/components/LegacyImportBanner/LegacyImportBanner';
 import { installFetch, jsonResponse, route } from '../helpers/fetch';
@@ -27,7 +28,7 @@ afterEach(() => {
 
 function renderBanner() {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   render(
     <Provider store={store}>
       <UndoProvider toaster={toaster}>
@@ -129,7 +130,7 @@ describe('LegacyImportBanner', () => {
     installFetch(() => jsonResponse({ error: { code: 'TOO_MANY_TASKS', message: '最多 2,000 筆' } }, 413));
     const toaster = renderBanner();
     fireEvent.click(await screen.findByRole('button', { name: '匯入' }));
-    await waitFor(() => expect(toaster.get()?.text).toBe('最多 2,000 筆'));
+    await waitFor(() => expect(toaster.get()?.text).toBe(zhTW.errors.codes.TOO_MANY_TASKS));
     expect(localStorage.getItem('taskSchedulerMigrated')).toBeNull();
     expect(screen.getByText(/發現這台裝置上的舊資料/)).toBeTruthy();
   });

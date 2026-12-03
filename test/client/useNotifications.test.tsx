@@ -5,6 +5,7 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/client/api';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { useNotifications } from '@/client/useNotifications';
 import { addDays, todayISO } from '@/lib/dates';
 import type { Task } from '@/lib/types';
@@ -75,7 +76,7 @@ afterEach(() => {
 });
 
 async function setup() {
-  const store = makeStore({ toast: vi.fn() });
+  const store = makeStore({ toast: vi.fn(), t: () => zhTW });
   await store.dispatch(api.endpoints.getTasks.initiate());
   const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
   return renderHook(() => useNotifications(), { wrapper });
@@ -117,7 +118,7 @@ describe('useNotifications', () => {
   it('checks again every 10 minutes and notifies tasks that became due since', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
     permission = 'granted';
-    const store = makeStore({ toast: vi.fn() });
+    const store = makeStore({ toast: vi.fn(), t: () => zhTW });
     await store.dispatch(api.endpoints.getTasks.initiate());
     const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
     renderHook(() => useNotifications(), { wrapper });

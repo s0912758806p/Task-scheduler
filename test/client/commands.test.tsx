@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/client/api';
 import { useTaskCommands } from '@/client/commands';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, createUndoStack, UndoProvider, useUndo } from '@/client/undo';
 import { SAMPLE_TASKS } from '@/lib/sampleTasks';
 import type { Task } from '@/lib/types';
@@ -71,7 +72,7 @@ afterEach(() => {
 async function setup() {
   const toaster = createToaster();
   const stack = createUndoStack();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   await store.dispatch(api.endpoints.getTasks.initiate());
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>

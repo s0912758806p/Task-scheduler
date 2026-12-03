@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeleteAccountDialog, deleteErrorMessage } from '@/components/Sidebar/DeleteAccountDialog';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { stubBrowserApis } from '../helpers/dom';
 
 type Reply = { data: unknown; error: { code?: string; status?: number } | null };
@@ -85,5 +86,12 @@ describe('deleteErrorMessage', () => {
     [{ code: 'SESSION_EXPIRED' }, '為了安全，請先登出再重新登入，然後再刪除帳號'],
     [{ status: 429 }, '嘗試太多次，請稍後再試'],
     [{ status: 500 }, '刪除失敗，請稍後再試'],
-  ])('%j → %s', (e, msg) => expect(deleteErrorMessage(e)).toBe(msg));
+  ])('%j → %s', (e, msg) => expect(deleteErrorMessage(e, zhTW.deleteAccount.errors)).toBe(msg));
+
+  it('speaks English with the en dictionary', () => {
+    const t = en.deleteAccount.errors;
+    expect(deleteErrorMessage({ code: 'INVALID_PASSWORD' }, t)).toBe(t.invalidPassword);
+    expect(deleteErrorMessage({ status: 429 }, t)).toBe(t.tooMany);
+    expect(deleteErrorMessage(null, t)).toBe(t.generic);
+  });
 });

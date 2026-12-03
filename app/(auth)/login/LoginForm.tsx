@@ -11,7 +11,7 @@
 // - The email is trimmed, the password is sent exactly as typed. signIn.email / signUp.email go
 //   through the Better Auth client (so the server's rate limits apply) without a callbackURL; on
 //   success the page does a full load of `callbackURL` (hardNavigate) so the server layout sees the
-//   new session cookie. Failures are mapped to Chinese by authErrorMessage (a 429 reads the
+//   new session cookie. Failures are worded from the dictionary (auth.errors) by authErrorMessage (a 429 reads the
 //   X-Retry-After header) and shown under the form with role="alert".
 // - While a request is pending every button is disabled and further submits are ignored, so a
 //   double click sends once. After an error (or if the request throws) they are re-enabled; after a
@@ -26,10 +26,11 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { signIn, signUp } from '@/client/authClient';
+import { useT } from '@/client/i18n';
 import { hardNavigate } from '@/client/navigate';
 import { isImeEnter } from '@/lib/ime';
 import type { SocialProvider } from '@/server/auth';
-import { authErrorMessage, GENERIC_ERROR, NOT_LINKED_ERROR } from './authErrors';
+import { authErrorMessage } from './authErrors';
 import styles from './login.module.scss';
 
 export type AuthError = 'account_not_linked' | 'generic' | null;
@@ -58,6 +59,7 @@ export default function LoginForm({
   initialMode?: Mode;
 }) {
   const id = useId();
+  const t = useT();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -67,7 +69,7 @@ export default function LoginForm({
   const pendingRef = useRef(false); // blocks a second submit before React re-renders the disabled button
   const tabRefs = useRef<Record<Mode, HTMLButtonElement | null>>({ signIn: null, signUp: null });
   const [error, setError] = useState<string | null>(
-    authError === 'account_not_linked' ? NOT_LINKED_ERROR : authError ? GENERIC_ERROR : null,
+    authError === 'account_not_linked' ? t.auth.errors.notLinked : authError ? t.auth.errors.generic : null,
   );
 
   const retryAfter = useRef<string | null>(null); // X-Retry-After of the last failed request
@@ -86,13 +88,13 @@ export default function LoginForm({
     let failed = true;
     try {
       const { error } = await action();
-      if (error) setError(authErrorMessage(error, retryAfter.current));
+      if (error) setError(authErrorMessage(error, retryAfter.current, t.auth.errors));
       else {
         failed = false;
         onSuccess?.();
       }
     } catch {
-      setError(GENERIC_ERROR);
+      setError(t.auth.errors.generic);
     } finally {
       // On success the browser is about to leave the page: stay disabled until it does.
       if (failed) {

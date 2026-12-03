@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { setChip, setFilters } from '@/client/uiSlice';
 import { StatsStrip } from '@/components/StatsStrip/StatsStrip';
 import { sampleTasksAsTasks, TODAY } from '../fixtures/tasks';
@@ -10,7 +11,7 @@ import { sampleTasksAsTasks, TODAY } from '../fixtures/tasks';
 afterEach(cleanup);
 
 function setup() {
-  const store = makeStore({ toast: vi.fn() });
+  const store = makeStore({ toast: vi.fn(), t: () => zhTW });
   const dispatch = vi.spyOn(store, 'dispatch');
   render(
     <Provider store={store}>

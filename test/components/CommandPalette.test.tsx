@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { ThemeProvider } from '@/client/theme';
 import { setPaletteOpen } from '@/client/uiSlice';
 import { createToaster, UndoProvider } from '@/client/undo';
@@ -85,7 +86,7 @@ afterEach(() => {
 
 function renderPalette() {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   store.dispatch(setPaletteOpen(true));
   render(
     <ThemeProvider initial="light">

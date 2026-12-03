@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from '@/client/undo';
 import { TaskDetailPanel } from '@/components/TaskDetailPanel/TaskDetailPanel';
 import { todayISO } from '@/lib/dates';
@@ -90,7 +91,7 @@ afterEach(() => {
 
 function renderPanel(taskId: string, boardId: string | null = BOARD_ID) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   const onClose = vi.fn();
   const view = render(
     <Provider store={store}>
@@ -292,7 +293,7 @@ describe('TaskDetailPanel — edit', () => {
     fireEvent.mouseDown(combo);
     fireEvent.click(await screen.findByRole('option', { name: cycleTitle }));
 
-    await waitFor(() => expect(toaster.get()?.text).toBe('前置任務不能形成循環'));
+    await waitFor(() => expect(toaster.get()?.text).toBe(zhTW.errors.codes.DEPENDENCY_CYCLE));
     expect(sent).toEqual([{ route: 'PATCH /api/tasks/sample-2', body: { dependsOn: [CYCLE_ID] } }]);
     const selector = combo.closest('.ant-select')!;
     await waitFor(() => expect(within(selector as HTMLElement).queryByTitle(cycleTitle)).toBeNull());

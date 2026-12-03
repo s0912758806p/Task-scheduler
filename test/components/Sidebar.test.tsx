@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/client/api';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { ThemeProvider } from '@/client/theme';
 import type { Notifications } from '@/client/useNotifications';
 import { createToaster, UndoProvider } from '@/client/undo';
@@ -111,7 +112,7 @@ function renderSidebar(
   user: SidebarUser = { name: '王小明', email: 'ming@example.com', image: null },
 ) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   render(
     <ThemeProvider initial="light">
       <Provider store={store}>

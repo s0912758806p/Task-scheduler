@@ -7,28 +7,34 @@
 // - GitHub/Google only: type 「刪除」 (「輸入「刪除」確認」), sent as deleteUser({}) — the server
 //   then needs a session under a day old (SESSION_EXPIRED otherwise).
 // 永久刪除帳號 stays disabled until the confirmation is filled in. Success → full navigation to
-// /login (the session is gone); a refusal shows deleteErrorMessage() under the field. If the
+// /login (the session is gone); a refusal shows deleteErrorMessage() (dictionary text, `deleteAccount.errors`) under the field. If the
 // account list cannot be loaded the dialog says so and cannot delete.
 import { Input, Modal } from 'antd';
 import { useEffect, useState } from 'react';
 import { deleteUser, listAccounts } from '@/client/authClient';
+import { useT } from '@/client/i18n';
 import { hardNavigate } from '@/client/navigate';
+import type { Messages } from '@/lib/i18n/messages';
 import styles from './DeleteAccountDialog.module.scss';
 
 const CONFIRM_WORD = '刪除';
 
 /** Message for a refused /delete-user call. */
-export function deleteErrorMessage(error: { code?: string; status?: number } | null): string {
-  if (error?.code === 'INVALID_PASSWORD') return '密碼不正確';
-  if (error?.code === 'PASSWORD_REQUIRED') return '請輸入密碼';
-  if (error?.code === 'SESSION_EXPIRED') return '為了安全，請先登出再重新登入，然後再刪除帳號';
-  if (error?.status === 429) return '嘗試太多次，請稍後再試';
-  return '刪除失敗，請稍後再試';
+export function deleteErrorMessage(
+  error: { code?: string; status?: number } | null,
+  t: Messages['deleteAccount']['errors'],
+): string {
+  if (error?.code === 'INVALID_PASSWORD') return t.invalidPassword;
+  if (error?.code === 'PASSWORD_REQUIRED') return t.passwordRequired;
+  if (error?.code === 'SESSION_EXPIRED') return t.sessionExpired;
+  if (error?.status === 429) return t.tooMany;
+  return t.generic;
 }
 
 type Mode = 'loading' | 'password' | 'word' | 'unavailable';
 
 export function DeleteAccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const [mode, setMode] = useState<Mode>('loading');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -60,12 +66,12 @@ export function DeleteAccountDialog({ open, onClose }: { open: boolean; onClose:
     try {
       const { error: refused } = await deleteUser(mode === 'password' ? { password: value } : {});
       if (refused) {
-        setError(deleteErrorMessage(refused));
+        setError(deleteErrorMessage(refused, t.deleteAccount.errors));
         return;
       }
       hardNavigate('/login');
     } catch {
-      setError(deleteErrorMessage(null));
+      setError(deleteErrorMessage(null, t.deleteAccount.errors));
     } finally {
       setBusy(false);
     }

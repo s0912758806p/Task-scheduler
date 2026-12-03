@@ -1,7 +1,10 @@
 // Structured warnings returned by the two imports (POST /api/boards/:id/import and
 // POST /api/import/local, field `warnings`). The server never words them; the client turns
-// `code` (+ `limit`) into text. `row` is 1-based: the row's place in the uploaded file / the old
-// localStorage task array (for CYCLE_DROPPED, among the rows that survived normalisation).
+// `code` (+ `limit`) into text (dictionary `importWarnings`). `row` is 1-based. Normalisation
+// warnings count against the whole uploaded file / old localStorage task array. CYCLE_DROPPED counts
+// among the rows that survived normalisation (skipped rows are not counted); in the legacy
+// multi-board import that is within the group of rows of the one board being imported, so its
+// `row` is not comparable with the other warnings' `row` there.
 // `limit` is present only on the *_TRUNCATED codes (the cap that was applied).
 export type ImportWarningCode =
   | 'INVALID_ROW' // not an object → skipped
