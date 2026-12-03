@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
 
 type Result = { data?: unknown; error: { code?: string; status?: number } | null };
 type OnError = (ctx: { response: { headers: Headers } }) => void;
@@ -23,6 +24,10 @@ vi.mock('@/client/authClient', () => ({
   signUp: { email: (b: unknown, o?: { onError?: OnError }) => signUpEmail(b, o) },
 }));
 const hardNavigate = vi.fn();
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  useRouter: () => ({ refresh: () => {} }),
+}));
 vi.mock('@/client/navigate', () => ({ hardNavigate: (url: string) => hardNavigate(url) }));
 let providers: ('github' | 'google')[] = ['github', 'google'];
 let sessionUser: { id: string; email: string; name: string; image: null } | null = null;
@@ -331,5 +336,50 @@ describe('/login one-click trial', () => {
     render(await LoginPage({ searchParams: Promise.resolve({ tab: 'signup' }) }));
     expect(tab('註冊').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('確認密碼')).toBeTruthy();
+  });
+});
+
+describe('/login language', () => {
+  it('Chinese UI offers the switch to English next to the privacy link', async () => {
+    await renderPage();
+    expect(screen.getByRole('button', { name: 'English' })).toBeTruthy();
+  });
+
+  it('English UI: trial button, tabs, privacy link, language switch', async () => {
+    render(<I18nProvider locale="en">{await LoginPage({ searchParams: Promise.resolve({}) })}</I18nProvider>);
+    expect(screen.getByRole('button', { name: 'Try it without signing up' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Sign in' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Sign up' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe('/privacy');
+    expect(screen.getByRole('button', { name: '中文' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in with GitHub' })).toBeTruthy();
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+  });
+
+  it('English UI: form checks and server errors are in English', async () => {
+    const user = userEvent.setup();
+    render(<I18nProvider locale="en">{await LoginPage({ searchParams: Promise.resolve({}) })}</I18nProvider>);
+    await user.click(screen.getByRole('tab', { name: 'Sign up' }));
+    await user.click(screen.getByRole('button', { name: 'Sign up' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter a name (up to 60 characters)');
+    await user.type(screen.getByLabelText('Name'), 'Sam');
+    await user.click(screen.getByRole('button', { name: 'Sign up' }));
+    expect(screen.getByRole('alert').textContent).toBe('Enter your email');
+    await user.type(screen.getByLabelText('Email'), 'a@example.test');
+    await user.type(screen.getByLabelText('Password'), PASSWORD);
+    await user.type(screen.getByLabelText('Confirm password'), `${PASSWORD}!`);
+    await user.click(screen.getByRole('button', { name: 'Sign up' }));
+    expect(screen.getByRole('alert').textContent).toBe('The two passwords do not match');
+    expect(signUpEmail).not.toHaveBeenCalled();
+  });
+
+  it('English UI: a rejected sign-in shows the English message', async () => {
+    const user = userEvent.setup();
+    signInEmail.mockImplementation(async () => ({ error: { code: 'INVALID_EMAIL_OR_PASSWORD', status: 401 } }));
+    render(<I18nProvider locale="en">{await LoginPage({ searchParams: Promise.resolve({}) })}</I18nProvider>);
+    await user.type(screen.getByLabelText('Email'), 'a@example.test');
+    await user.type(screen.getByLabelText('Password'), PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Incorrect email or password'));
   });
 });

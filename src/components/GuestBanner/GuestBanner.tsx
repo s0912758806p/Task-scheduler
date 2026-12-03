@@ -4,10 +4,12 @@
 // 「你正在使用試用帳號，資料會在 24 小時後刪除。」 + 「註冊正式帳號」. The button asks first (trial
 // data is not carried over), then deletes the guest account (Better Auth deleteAnonymousUser; its
 // boards and tasks go with it) and does a full load of /login?tab=signup. If the delete fails the
-// session is signed out instead, so the login page still opens.
+// session is signed out instead, so the login page still opens. Text comes from the dictionary
+// (guestBanner), so the strip and its confirm dialog follow the UI language.
 import { Modal } from 'antd';
 import { useState } from 'react';
 import { deleteAnonymousUser, signOut } from '@/client/authClient';
+import { useT } from '@/client/i18n';
 import { hardNavigate } from '@/client/navigate';
 import styles from '@/components/LegacyImportBanner/LegacyImportBanner.module.scss';
 
@@ -23,15 +25,16 @@ export async function endTrial(to: string): Promise<void> {
 }
 
 export function GuestBanner() {
+  const t = useT();
   const [modal, modalHolder] = Modal.useModal();
   const [leaving, setLeaving] = useState(false);
 
   function register() {
     void modal.confirm({
-      title: '註冊正式帳號',
-      content: '試用資料不會帶到正式帳號，離開後會立即刪除。要繼續嗎？',
-      okText: '前往註冊',
-      cancelText: '留在試用',
+      title: t.guestBanner.register,
+      content: t.guestBanner.confirmContent,
+      okText: t.guestBanner.ok,
+      cancelText: t.guestBanner.cancel,
       onOk: async () => {
         setLeaving(true);
         await endTrial('/login?tab=signup');
@@ -40,12 +43,12 @@ export function GuestBanner() {
   }
 
   return (
-    <div className={styles.banner} role="region" aria-label="試用帳號">
+    <div className={styles.banner} role="region" aria-label={t.guestBanner.label}>
       {modalHolder}
-      <span className={styles.text}>你正在使用試用帳號，資料會在 24 小時後刪除。</span>
+      <span className={styles.text}>{t.guestBanner.text}</span>
       <span className={styles.actions}>
         <button type="button" className={styles.primary} disabled={leaving} onClick={register}>
-          註冊正式帳號
+          {t.guestBanner.register}
         </button>
       </span>
     </div>

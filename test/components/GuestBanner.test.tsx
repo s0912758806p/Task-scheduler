@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
 import { stubBrowserApis } from '../helpers/dom';
 
 type Result = { error: { status?: number } | null };
@@ -11,6 +12,7 @@ vi.mock('@/client/authClient', () => ({
   signOut: () => signOut(),
 }));
 const hardNavigate = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('@/client/navigate', () => ({ hardNavigate: (url: string) => hardNavigate(url) }));
 
 import { GuestBanner } from '@/components/GuestBanner/GuestBanner';
@@ -55,5 +57,20 @@ describe('GuestBanner', () => {
     await confirmRegister();
     await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/login?tab=signup'));
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GuestBanner in English', () => {
+  it('shows English text and the confirm dialog', async () => {
+    render(
+      <I18nProvider locale="en">
+        <GuestBanner />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('region', { name: 'Trial account' })).toBeTruthy();
+    expect(screen.getByText("You're using a trial account. Its data is deleted after 24 hours.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up for a real account' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to sign up' }));
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/login?tab=signup'));
   });
 });

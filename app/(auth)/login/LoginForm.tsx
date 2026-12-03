@@ -22,12 +22,15 @@
 //   from getEnabledSocialProviders); with none configured the divider is not rendered either.
 //   OAuth failures come back as /login?error=…: `authError` is 'account_not_linked' (Better Auth
 //   refused to merge with an unverified account) or 'generic'.
-// - The card ends with a small 「隱私權說明」 link to /privacy.
+// - All text comes from the dictionary (useT → login / auth.errors; English UI: `?lang=en`). The card
+//   ends with a bottom row: the small 「隱私權說明」 link to /privacy and the LanguageSwitch (below
+//   the trial button and the form, so it never crowds them).
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { signIn, signUp } from '@/client/authClient';
 import { useT } from '@/client/i18n';
 import { hardNavigate } from '@/client/navigate';
+import { LanguageSwitch } from '@/components/LanguageSwitch/LanguageSwitch';
 import { isImeEnter } from '@/lib/ime';
 import type { SocialProvider } from '@/server/auth';
 import { authErrorMessage } from './authErrors';
@@ -38,10 +41,7 @@ type Mode = 'signIn' | 'signUp';
 type AuthResult = { error: { code?: string; status?: number } | null };
 
 export const GUEST_LANDING = '/focus?welcome=guest';
-const MODES: { mode: Mode; label: string }[] = [
-  { mode: 'signIn', label: '登入' },
-  { mode: 'signUp', label: '註冊' },
-];
+const MODES: Mode[] = ['signIn', 'signUp'];
 const PROVIDER_LABEL: Record<SocialProvider, string> = { github: 'GitHub', google: 'Google' };
 const MAX_NAME_LENGTH = 60;
 const MIN_PASSWORD_LENGTH = 8;
@@ -134,13 +134,13 @@ export default function LoginForm({
   function check(): string | null {
     const trimmedName = name.trim();
     if (mode === 'signUp' && (trimmedName.length === 0 || trimmedName.length > MAX_NAME_LENGTH)) {
-      return `請輸入名稱（最多 ${MAX_NAME_LENGTH} 字）`;
+      return t.login.nameInvalid(MAX_NAME_LENGTH);
     }
-    if (email.trim().length === 0) return '請輸入 email';
+    if (email.trim().length === 0) return t.login.emailRequired;
     if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-      return '密碼需為 8 到 128 個字元';
+      return t.auth.errors.passwordLength;
     }
-    if (mode === 'signUp' && password !== confirm) return '兩次輸入的密碼不一致';
+    if (mode === 'signUp' && password !== confirm) return t.login.passwordMismatch;
     return null;
   }
 
@@ -174,20 +174,20 @@ export default function LoginForm({
   return (
     <main className={styles.page}>
       <section className={styles.card}>
-        <h1 className={styles.title}>任務排程器</h1>
-        <p className={styles.lead}>登入後，你的看板會在每台裝置同步。</p>
+        <h1 className={styles.title}>{t.common.appName}</h1>
+        <p className={styles.lead}>{t.login.lead}</p>
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}
           disabled={pending}
           onClick={() => void tryAsGuest()}
         >
-          不註冊，直接試用
+          {t.login.tryAsGuest}
         </button>
-        <p className={styles.note}>試用帳號附範例任務，24 小時後自動刪除。</p>
-        <div className={styles.divider}>或使用帳號</div>
-        <div className={styles.tabs} role="tablist" aria-label="登入或註冊">
-          {MODES.map(({ mode: m, label }) => (
+        <p className={styles.note}>{t.login.trialNote}</p>
+        <div className={styles.divider}>{t.login.orUseAccount}</div>
+        <div className={styles.tabs} role="tablist" aria-label={t.login.tabsLabel}>
+          {MODES.map((m) => (
             <button
               key={m}
               ref={(el) => {
@@ -204,7 +204,7 @@ export default function LoginForm({
               onClick={() => switchMode(m)}
               onKeyDown={onTabKeyDown}
             >
-              {label}
+              {m === 'signIn' ? t.login.signIn : t.login.signUp}
             </button>
           ))}
         </div>
@@ -219,7 +219,7 @@ export default function LoginForm({
           >
             {isSignUp && (
               <label className={styles.label}>
-                名稱
+                {t.login.name}
                 <input
                   className={styles.input}
                   name="name"
@@ -231,7 +231,7 @@ export default function LoginForm({
               </label>
             )}
             <label className={styles.label}>
-              Email
+              {t.login.email}
               <input
                 className={styles.input}
                 name="email"
@@ -243,7 +243,7 @@ export default function LoginForm({
               />
             </label>
             <label className={styles.label}>
-              密碼
+              {t.login.password}
               <input
                 className={styles.input}
                 name="password"
@@ -256,7 +256,7 @@ export default function LoginForm({
             </label>
             {isSignUp && (
               <label className={styles.label}>
-                確認密碼
+                {t.login.confirmPassword}
                 <input
                   className={styles.input}
                   name="confirmPassword"
@@ -269,7 +269,7 @@ export default function LoginForm({
               </label>
             )}
             <button type="submit" className={`${styles.button} ${styles.primary}`} disabled={pending}>
-              {isSignUp ? '註冊' : '登入'}
+              {isSignUp ? t.login.signUp : t.login.signIn}
             </button>
           </form>
         </div>
@@ -280,7 +280,7 @@ export default function LoginForm({
         )}
         {providers.length > 0 && (
           <>
-            <div className={styles.divider}>或</div>
+            <div className={styles.divider}>{t.login.or}</div>
             <div className={styles.oauth}>
               {providers.map((provider) => (
                 <button
@@ -290,15 +290,16 @@ export default function LoginForm({
                   disabled={pending}
                   onClick={() => void social(provider)}
                 >
-                  {`使用 ${PROVIDER_LABEL[provider]} 登入`}
+                  {t.login.withProvider(PROVIDER_LABEL[provider])}
                 </button>
               ))}
             </div>
           </>
         )}
-        <p className={styles.legal}>
-          <Link href="/privacy">隱私權說明</Link>
-        </p>
+        <div className={styles.legal}>
+          <Link href="/privacy">{t.login.privacy}</Link>
+          <LanguageSwitch />
+        </div>
       </section>
     </main>
   );
