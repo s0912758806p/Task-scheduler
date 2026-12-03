@@ -24,7 +24,7 @@ describe('messages', () => {
 
   it('en contains no CJK text (except the two language-switch labels)', () => {
     walk(en, en, '', (path, v) => {
-      // The language-switch labels name the other language in its own script.
+      // The language-switch labels name the other language in its own script (from zh-TW.ts).
       if (path === 'common.switchLanguage' || path === 'palette.switchLanguage') return;
       const s = typeof v === 'function' ? (v as (...a: number[]) => string)(1, 2, 3) : v;
       expect(typeof s, path).toBe('string');

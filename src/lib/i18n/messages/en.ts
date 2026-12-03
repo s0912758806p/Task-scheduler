@@ -1,14 +1,17 @@
-// English dictionary; shape enforced against zh-TW.ts via Messages (see index.ts).
+// English dictionary; shape enforced against zh-TW.ts via Messages (see index.ts). The only
+// Chinese in here is the name of the other language (the switch labels), taken from zh-TW.ts so
+// this file stays free of CJK (test/i18n/no-hardcoded-cjk.test.ts).
 import type { ApiErrorCode } from '../../apiErrorCodes';
 import type { ImportWarningCode } from '../../importWarnings';
 import type { Messages } from './index';
+import { zhTW } from './zh-TW';
 
 export const en: Messages = {
   common: {
     appName: 'Task Scheduler',
     guestName: 'Guest',
     languageName: 'English',
-    switchLanguage: '中文',
+    switchLanguage: zhTW.common.languageName,
     cancel: 'Cancel',
   },
   metadata: {
@@ -128,7 +131,7 @@ export const en: Messages = {
     importExport: 'Import / Export',
     enableReminders: 'Enable due reminders',
     undo: 'Undo',
-    switchLanguage: 'Switch language (中文)',
+    switchLanguage: `Switch language (${zhTW.common.languageName})`,
     switchToBoard: (name: string) => `Switch to board “${name}”`,
   },
   dataMenu: {
