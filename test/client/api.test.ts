@@ -197,7 +197,14 @@ describe('errorMessage', () => {
       en.errors.generic(418),
     );
     expect(errorMessage({ status: 502, data: undefined }, en)).toBe(en.errors.generic(502));
-    expect(errorMessage({ status: 'FETCH_ERROR', error: 'boom' }, en)).toBe(en.errors.generic('FETCH_ERROR'));
+    expect(errorMessage({ status: 'PARSING_ERROR', originalStatus: 200, data: '', error: 'x' }, en)).toBe(
+      en.errors.generic('PARSING_ERROR'),
+    );
+  });
+
+  it('words a network failure or timeout with errors.network', () => {
+    expect(errorMessage({ status: 'FETCH_ERROR', error: 'boom' }, en)).toBe(en.errors.network);
+    expect(errorMessage({ status: 'TIMEOUT_ERROR', error: 'slow' }, zhTW)).toBe(zhTW.errors.network);
   });
 
   it('does not treat Object.prototype keys as codes', () => {

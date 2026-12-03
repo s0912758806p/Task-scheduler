@@ -20,8 +20,9 @@ export const en: Messages = {
   errors: {
     generic: (status: number | string) => `Something went wrong (${status})`,
     taskGone: 'This task no longer exists',
+    network: "Can't reach the server. Check your connection and try again",
     codes: {
-      BOARD_LIMIT_REACHED: 'You have reached the per-account board limit',
+      BOARD_LIMIT_REACHED: 'Each account can have at most 100 boards',
       CROSS_ORIGIN: 'Requests from other sites are not accepted',
       DEPENDENCY_CYCLE: 'A task cannot depend on itself or form a dependency cycle',
       DUPLICATE_ID: 'A task with this id already exists',
@@ -36,9 +37,9 @@ export const en: Messages = {
       RATE_LIMITED: 'Too many requests. Please try again later',
       TASK_BLOCKED: 'This task is still waiting for its prerequisites',
       TASK_LIMIT_REACHED:
-        'You have reached the per-account task limit (this includes tasks deleted within the last 24 hours, which can still be restored)',
-      TOO_MANY_BOARDS: 'The old data has too many boards to import',
-      TOO_MANY_TASKS: 'Too many tasks in one import. Please import in smaller batches',
+        'Task limit reached: each account can have at most 20,000 tasks (this includes tasks deleted within the last 24 hours, which can still be restored)',
+      TOO_MANY_BOARDS: 'The old data has more than 100 boards and cannot be imported',
+      TOO_MANY_TASKS: 'You can import at most 2,000 tasks at a time',
       UNAUTHENTICATED: 'Please sign in first',
       UNSUPPORTED_MEDIA_TYPE: 'The request must be JSON (Content-Type: application/json)',
       VALIDATION_ERROR: 'The submitted data is not valid',

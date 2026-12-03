@@ -88,7 +88,7 @@ export const baseQueryWithAuth: BaseQueryFn<string | FetchArgs, unknown, FetchBa
   return result;
 };
 
-/** User-facing text for an RTK Query error: the dictionary text for the body's `code`, else generic. */
+/** User-facing text for an RTK Query error: the dictionary text for the body's `code`, else generic (network/timeout failures have their own text). */
 export function errorMessage(error: unknown, t: Messages): string {
   const e = error as FetchBaseQueryError | undefined;
   if (e && typeof e.status === 'number') {
@@ -98,6 +98,7 @@ export function errorMessage(error: unknown, t: Messages): string {
     }
     return t.errors.generic(e.status);
   }
+  if (e?.status === 'FETCH_ERROR' || e?.status === 'TIMEOUT_ERROR') return t.errors.network;
   return t.errors.generic(typeof e?.status === 'string' ? e.status : 'UNKNOWN');
 }
 

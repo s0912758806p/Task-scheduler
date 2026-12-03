@@ -21,8 +21,9 @@ export const zhTW = {
   errors: {
     generic: (status: number | string) => `發生錯誤（${status}）`,
     taskGone: '這筆任務已不存在',
+    network: '無法連線到伺服器，請檢查網路後再試',
     codes: {
-      BOARD_LIMIT_REACHED: '看板數量已達每個帳號的上限',
+      BOARD_LIMIT_REACHED: '每個帳號最多 100 個看板',
       CROSS_ORIGIN: '不接受來自其他網站的請求',
       DEPENDENCY_CYCLE: '前置任務不能包含自己或形成循環',
       DUPLICATE_ID: '這個任務 id 已經存在',
@@ -36,9 +37,9 @@ export const zhTW = {
       PAYLOAD_TOO_LARGE: '請求內容太大',
       RATE_LIMITED: '操作太頻繁，請稍後再試',
       TASK_BLOCKED: '這個任務還在等待前置任務完成',
-      TASK_LIMIT_REACHED: '任務數量已達每個帳號的上限（含 24 小時內刪除、仍可復原的任務）',
-      TOO_MANY_BOARDS: '舊資料的看板數量太多，無法匯入',
-      TOO_MANY_TASKS: '一次匯入的任務數量太多，請分批匯入',
+      TASK_LIMIT_REACHED: '任務數量已達上限：每個帳號最多 20,000 筆（含 24 小時內刪除、仍可復原的任務）',
+      TOO_MANY_BOARDS: '舊資料的看板超過 100 個，無法匯入',
+      TOO_MANY_TASKS: '一次最多匯入 2,000 筆任務',
       UNAUTHENTICATED: '請先登入',
       UNSUPPORTED_MEDIA_TYPE: '請求內容必須是 JSON（Content-Type: application/json）',
       VALIDATION_ERROR: '輸入資料格式不正確',

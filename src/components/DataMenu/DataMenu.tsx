@@ -5,7 +5,7 @@
 // - 匯出: GET /api/boards/:id/export → blob → object URL → <a download>, named by the server's
 //   Content-Disposition (RFC 5987 filename* preferred, then filename), else board-YYYY-MM-DD.json.
 //   The object URL is revoked in a later task (setTimeout 0), after the download has started. A
-//   failed request toasts the server's message.
+//   failed request toasts the dictionary text for the response's error code (errorMessage).
 // - 匯出全部資料 (always enabled): GET /api/export, downloaded the same way
 //   (task-scheduler-YYYY-MM-DD.json) — every board and the account in one file.
 // - 匯入: pick a .json file → confirm 「匯入會取代「<看板>」目前的任務（其他看板不受影響）。可用 ⌘Z 復原。」
