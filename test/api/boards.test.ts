@@ -59,6 +59,21 @@ describe('GET /api/boards', () => {
     expect(r2.body).toHaveLength(1);
   });
 
+  it('names the default board after the request language', async () => {
+    const c = await seedUser(h.db);
+    loginAs(c);
+    const en = await call(GET, { method: 'GET', url: '/api/boards', headers: { 'accept-language': 'en' } });
+    expect(en.body.map((x: { name: string }) => x.name)).toEqual(['My board']);
+    const d = await seedUser(h.db);
+    loginAs(d);
+    const cookie = await call(GET, {
+      method: 'GET',
+      url: '/api/boards',
+      headers: { 'accept-language': 'zh-TW', cookie: 'lang=en' },
+    });
+    expect(cookie.body.map((x: { name: string }) => x.name)).toEqual(['My board']);
+  });
+
   it('counts only non-deleted, non-done tasks, ordered by position', async () => {
     const mk = (status: 'todo' | 'in_progress' | 'done', deletedAt?: Date) => ({
       userId: a.id,
@@ -174,7 +189,7 @@ describe('DELETE /api/boards/:id', () => {
   it('refuses to delete the last board with 409 LAST_BOARD', async () => {
     const r = await call(DELETE, { method: 'DELETE', url: `/api/boards/${aBoardId}`, ...withId(aBoardId) });
     expect(r.status).toBe(409);
-    expect(r.body.error).toMatchObject({ code: 'LAST_BOARD', message: '至少要保留一個看板' });
+    expect(r.body.error.code).toBe('LAST_BOARD');
     expect(await h.db.select().from(boards).where(eq(boards.id, aBoardId))).toHaveLength(1);
   });
 
@@ -187,7 +202,7 @@ describe('DELETE /api/boards/:id', () => {
 
 describe('authentication', () => {
   it('maps a 401 from requireUser through route() on every endpoint', async () => {
-    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', '請先登入'));
+    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', 'Sign in required'));
     const calls = [
       call(GET, { method: 'GET', url: '/api/boards' }),
       call(POST, { method: 'POST', url: '/api/boards', body: { name: 'x' } }),
@@ -196,7 +211,7 @@ describe('authentication', () => {
     ];
     for (const r of await Promise.all(calls)) {
       expect(r.status).toBe(401);
-      expect(r.body.error.code).toBe('UNAUTHORIZED');
+      expect(r.body.error.code).toBe('UNAUTHENTICATED');
     }
   });
 });

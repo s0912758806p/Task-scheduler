@@ -36,7 +36,7 @@ export async function limitUser(db: DB, userId: string, bucket: LimitBucket, now
     .returning({ count: rateLimit.count, windowStart: rateLimit.lastRequest });
   if (row.count > max) {
     const retryAfter = Math.max(1, Math.ceil((row.windowStart + windowMs - now) / 1000));
-    throw new ApiError(429, 'RATE_LIMITED', '操作太頻繁，請稍後再試', { retryAfter }, {
+    throw new ApiError(429, 'RATE_LIMITED', 'Too many requests, try again later', { retryAfter }, {
       'Retry-After': String(retryAfter),
     });
   }

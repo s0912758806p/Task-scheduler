@@ -259,7 +259,7 @@ describe('PATCH /api/tasks/:id', () => {
         expect(r.body).toEqual({
           error: {
             code: 'TASK_BLOCKED',
-            message: '這個任務還在等待前置任務完成',
+            message: expect.any(String),
             details: { blockedBy: [d] },
           },
         });
@@ -479,11 +479,11 @@ describe('DELETE /api/tasks/:id and restore', () => {
 describe('authentication', () => {
   it('maps a 401 from requireUser through route() on every endpoint', async () => {
     const id = await mk('x');
-    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', '請先登入'));
+    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', 'Sign in required'));
     const results = [await list(), await create({ title: 'x' }), await patch(id, { title: 'y' }), await del(id)];
     for (const r of results) {
       expect(r.status).toBe(401);
-      expect(r.body.error.code).toBe('UNAUTHORIZED');
+      expect(r.body.error.code).toBe('UNAUTHENTICATED');
     }
   });
 });

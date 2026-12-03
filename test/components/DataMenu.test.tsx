@@ -168,12 +168,12 @@ describe('DataMenu', () => {
   });
 
   it('lists the server warnings in a dialog', async () => {
-    importReply = { status: 200, body: { imported: ['n1'], replaced: [], warnings: ['第 2 筆：優先級超出範圍，已改為 2'] } };
+    importReply = { status: 200, body: { imported: ['n1'], replaced: [], warnings: [{ code: 'INVALID_PRIORITY', row: 2 }] } };
     setup();
     await screen.findByText('目前看板：「我的看板」');
     chooseFile('[]');
     fireEvent.click(await screen.findByRole('button', { name: /匯\s*入$/ }));
-    expect(await screen.findByText('第 2 筆：優先級超出範圍，已改為 2')).toBeTruthy();
+    expect(await screen.findByText('INVALID_PRIORITY (row 2)')).toBeTruthy();
   });
 
   it('toasts the server message on 413 and records no undo command', async () => {

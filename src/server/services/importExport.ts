@@ -10,17 +10,22 @@
 //   (their ids come back as `replaced`, for undo), the file's tasks are inserted with new ids,
 //   positions per status column in file order (POSITION_STEP spacing), completedAt from the file
 //   (a done task without one gets now). dependsOn is remapped by sourceId, unmapped ids are dropped
-//   silently, edges that close a cycle are dropped with a warning (「第 N 筆」 counts the tasks
-//   that survived normalisation; see dropCycleEdges — one linear pass, so a hostile file cannot
-//   make the check quadratic). Other boards are untouched.
-// - importLocal: old localStorage data in one transaction. If the legacy data has a 'default'
-//   board and the user has exactly one board with no tasks at all (deleted ones count), that board
-//   receives the 'default' tasks; every other legacy board becomes a new board.
+//   silently, edges that close a cycle are dropped with a { code: 'CYCLE_DROPPED', row } warning
+//   (row is 1-based among the tasks that survived normalisation; see dropCycleEdges — one linear
+//   pass, so a hostile file cannot make the check quadratic). Other boards are untouched.
+// - Warnings in both results are ImportWarning objects (src/lib/importWarnings.ts), never text.
+// - importLocal(db, userId, raw, timeZone, locale): old localStorage data in one transaction. If
+//   the legacy data has a 'default' board and the user has exactly one board with no tasks at all
+//   (deleted ones count), that board receives the 'default' tasks; every other legacy board
+//   becomes a new board. A 'default' board the old data did not name is called
+//   DEFAULT_BOARD_NAMES[locale] (the request's language).
 // - More than MAX_IMPORT_TASKS raw rows → 413 TOO_MANY_TASKS (counted before normalisation);
 //   more than MAX_LEGACY_BOARDS legacy boards → 413 TOO_MANY_BOARDS. Both imports check the
 //   per-user task quota (services/quota.ts) and importLocal's new boards the board quota.
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import type { Locale } from '@/lib/i18n/locale';
+import type { ImportWarning } from '@/lib/importWarnings';
 import { normalizeImportFile, normalizeLocalStorage, type ImportTask } from '@/lib/legacy';
 import { POSITION_STEP } from '@/lib/position';
 import type { Board, TaskStatus } from '@/lib/types';
@@ -29,7 +34,7 @@ import type { SessionUser } from '@/server/auth';
 import type { DB } from '@/server/db';
 import { boards, tasks } from '@/server/db/schema';
 import { ApiError } from '@/server/errors';
-import { assertBoardOwned, createBoard, listBoards } from '@/server/services/boards';
+import { DEFAULT_BOARD_NAMES, assertBoardOwned, createBoard, listBoards } from '@/server/services/boards';
 import { assertTaskQuota } from '@/server/services/quota';
 import { lockBoard, toApiTask, toDbStatus } from '@/server/services/tasks';
 
@@ -78,7 +83,7 @@ export function dropCycleEdges(edges: number[][], onDrop: (row: number) => void)
 }
 const STATUS_ORDER: TaskStatus[] = ['todo', 'in-progress', 'done'];
 
-type Result = { imported: string[]; replaced: string[]; warnings: string[] };
+type Result = { imported: string[]; replaced: string[]; warnings: ImportWarning[] };
 
 export async function exportBoard(db: DB, userId: string, boardId: string): Promise<ExportV2> {
   await assertBoardOwned(db, userId, boardId);
@@ -147,7 +152,7 @@ function rawTaskCount(file: unknown): number {
 
 function assertWithinLimit(count: number): void {
   if (count > MAX_IMPORT_TASKS) {
-    throw new ApiError(413, 'TOO_MANY_TASKS', `一次最多匯入 ${MAX_IMPORT_TASKS.toLocaleString('en-US')} 筆任務`);
+    throw new ApiError(413, 'TOO_MANY_TASKS', `Too many tasks (at most ${MAX_IMPORT_TASKS.toLocaleString('en-US')} per import)`);
   }
 }
 
@@ -157,14 +162,14 @@ async function insertTasks(
   userId: string,
   boardId: string,
   list: ImportTask[],
-  warnings: string[],
+  warnings: ImportWarning[],
 ): Promise<string[]> {
   const ids = list.map(() => randomUUID());
   const index = new Map(list.map((t, i) => [t.sourceId, i]));
   const edges = list.map((t) =>
     t.dependsOnSourceIds.map((src) => index.get(src)).filter((j): j is number => j !== undefined),
   );
-  const kept = dropCycleEdges(edges, (row) => warnings.push(`第 ${row + 1} 筆：前置任務形成循環，已移除`));
+  const kept = dropCycleEdges(edges, (row) => warnings.push({ code: 'CYCLE_DROPPED', row: row + 1 }));
   const dependsOnOf = kept.map((row) => row.map((j) => ids[j]));
 
   const next = new Map<TaskStatus, number>();
@@ -221,10 +226,15 @@ export async function importLocal(
   userId: string,
   raw: unknown,
   timeZone: string,
-): Promise<{ boards: Board[]; taskCount: number; warnings: string[] }> {
+  locale: Locale = 'zh-TW',
+): Promise<{ boards: Board[]; taskCount: number; warnings: ImportWarning[] }> {
   const { boards: bodyBoards, tasks: bodyTasks } = (raw ?? {}) as { boards?: unknown; tasks?: unknown };
   assertWithinLimit(Array.isArray(bodyTasks) ? bodyTasks.length : 0);
-  const legacy = normalizeLocalStorage({ boards: bodyBoards, tasks: bodyTasks }, timeZone);
+  const legacy = normalizeLocalStorage(
+    { boards: bodyBoards, tasks: bodyTasks },
+    timeZone,
+    DEFAULT_BOARD_NAMES[locale],
+  );
 
   const touched = await db.transaction(async (tx) => {
     // Serializes concurrent imports of the same user and the "one empty board" check below.
@@ -249,7 +259,7 @@ export async function importLocal(
     }
 
     const ids: string[] = [];
-    const warnings: string[] = [];
+    const warnings: ImportWarning[] = [];
     let taskCount = 0;
     for (const b of legacy.boards) {
       const boardId =
@@ -265,7 +275,7 @@ export async function importLocal(
     return { ids, taskCount, warnings };
   });
 
-  const all = await listBoards(db, userId);
+  const all = await listBoards(db, userId, locale);
   return {
     boards: all.filter((b) => touched.ids.includes(b.id)),
     taskCount: touched.taskCount,

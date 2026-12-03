@@ -12,8 +12,9 @@
 //   → POST /api/boards/:id/import with the browser time zone. One undo command: undo = batch restore
 //   `replaced` then batch delete `imported`; redo = batch delete `replaced` then batch restore
 //   `imported` (the file is gone, so the request is never replayed). Toast 「已匯入 N 筆任務」 with
-//   復原; warnings open a Modal.info list. Errors (400/413/…) are toasted by the API layer; a file
-//   that is not JSON toasts 「這不是有效的 JSON 檔案」.
+//   復原; warnings open a Modal.info list, each shown as `<code> (row N)` for now (the server sends
+//   { code, row, limit? }; wording by code comes with the UI translation). Errors (400/413/…) are
+//   toasted by the API layer; a file that is not JSON toasts 「這不是有效的 JSON 檔案」.
 import { Modal } from 'antd';
 import { usePathname } from 'next/navigation';
 import { useRef } from 'react';
@@ -121,7 +122,7 @@ export function DataMenu() {
         content: (
           <ul className={styles.warnings}>
             {warnings.map((w, i) => (
-              <li key={i}>{w}</li>
+              <li key={i}>{`${w.code} (row ${w.row})`}</li>
             ))}
           </ul>
         ),

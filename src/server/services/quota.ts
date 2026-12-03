@@ -18,7 +18,7 @@ export const TRASH_RETENTION_MS = 24 * 60 * 60 * 1000;
 export async function assertBoardQuota(db: DB, userId: string, adding = 1): Promise<void> {
   const [row] = await db.select({ n: count() }).from(boards).where(eq(boards.userId, userId));
   if (row.n + adding > MAX_BOARDS_PER_USER) {
-    throw new ApiError(409, 'BOARD_LIMIT_REACHED', `每個帳號最多 ${MAX_BOARDS_PER_USER} 個看板`);
+    throw new ApiError(409, 'BOARD_LIMIT_REACHED', `Board limit reached (${MAX_BOARDS_PER_USER} per account)`);
   }
 }
 
@@ -41,7 +41,7 @@ export async function assertTaskQuota(db: DB, userId: string, adding: number): P
     throw new ApiError(
       409,
       'TASK_LIMIT_REACHED',
-      `任務數量已達上限：每個帳號最多 ${MAX_TASK_ROWS_PER_USER.toLocaleString('en-US')} 筆（含 24 小時內刪除、仍可復原的任務）`,
+      `Task limit reached (${MAX_TASK_ROWS_PER_USER.toLocaleString('en-US')} per account, including tasks deleted in the last 24 hours)`,
     );
   }
 }

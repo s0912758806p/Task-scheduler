@@ -1,6 +1,7 @@
 // POST /api/boards/:id/import — body { timeZone, file } (≤ 2 MB; > 2,000 tasks → 413
 // TOO_MANY_TASKS). Replaces only this board's tasks (old ones are soft-deleted).
-// 200 { imported: id[], replaced: id[], warnings: string[] }.
+// 200 { imported: id[], replaced: id[], warnings: ImportWarning[] } (structured { code, row, limit? },
+// see src/lib/importWarnings.ts).
 // requireWriter('import'): 5 imports per user per minute (429 RATE_LIMITED); task quota → 409.
 import { z } from 'zod';
 import { requireWriter } from '@/server/rateLimit';

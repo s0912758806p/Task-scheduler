@@ -160,7 +160,7 @@ describe('POST /api/tasks/batch — validation and auth', () => {
   });
 
   it('401 when not logged in', async () => {
-    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', '請先登入'));
+    vi.mocked(requireUser).mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED', 'Sign in required'));
     expect((await batch({ ids: [crypto.randomUUID()], op: 'delete' })).status).toBe(401);
   });
 });

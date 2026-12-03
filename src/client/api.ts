@@ -14,7 +14,8 @@
 //   no longer cached re-inserts it optimistically from the snapshot.
 // - Board mutations invalidate Board (createBoard also inserts the new board into getBoards at once,
 //   so navigating to it never finds it missing; deleteBoard also drops that board's tasks from the cache);
-//   importBoard / importLocal invalidate Board and Task. Their errors are toasted too.
+//   importBoard / importLocal invalidate Board and Task. Their errors are toasted too. Their
+//   `warnings` are structured ImportWarning objects ({ code, row, limit? }), not text.
 // - batchTasks splits ids into requests of ≤ 500 (sent in order) and merges updated/skipped. On any
 //   error it rolls back and also invalidates Task, since earlier slices may already be applied.
 // Toasts go through the store's thunk extra argument (ApiExtra), see store.ts.
@@ -27,6 +28,7 @@ import {
 } from '@reduxjs/toolkit/query/react';
 import { POSITION_STEP, positionBetween, renumber } from '@/lib/position';
 import { indexById, isBlocked } from '@/lib/taskQueries';
+import type { ImportWarning } from '@/lib/importWarnings';
 import type { ApiErrorBody, Board, Task, TaskStatus } from '@/lib/types';
 import type { ExportV2, TaskCreateInput, TaskUpdateInput } from '@/lib/validation';
 
@@ -55,12 +57,12 @@ export interface BatchResult {
 export interface ImportResult {
   imported: string[];
   replaced: string[];
-  warnings: string[];
+  warnings: ImportWarning[];
 }
 export interface LocalImportResult {
   boards: Board[];
   taskCount: number;
-  warnings: string[];
+  warnings: ImportWarning[];
 }
 
 const rawBaseQuery = fetchBaseQuery({ baseUrl: '/api' });
