@@ -1,4 +1,4 @@
-// 隱私權說明: one readable column (max 680px) on the app background, using the design tokens.
+// 隱私權說明 / Privacy: one readable column (max 680px) on the app background, using the design tokens.
 .page {
   min-height: 100vh;
   padding: 48px 16px 64px;
@@ -58,6 +58,9 @@
   }
 
   .back {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin-top: 40px;
   }
 }

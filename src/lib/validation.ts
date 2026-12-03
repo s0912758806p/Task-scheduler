@@ -1,5 +1,7 @@
-// zod schemas shared by API handlers and forms. Strings are trimmed before length checks; titles
-// have newlines collapsed to spaces; tags are trimmed, de-duplicated and bounded.
+// zod schemas for the API handlers (forms reuse the limits and cleaners). Strings are trimmed
+// before length checks; titles have newlines collapsed to spaces; tags are trimmed, de-duplicated
+// and bounded. Custom issue messages are short English: they only reach API consumers (400
+// VALIDATION_ERROR details) and logs — the UI never shows them.
 // taskUpdate.position may be null (server renumbers the column and inserts after `insertAfterId`,
 // which is accepted only together with position: null).
 import { z } from 'zod';
@@ -39,35 +41,35 @@ export function cleanTags(tags: string[]): string[] {
 const title = z
   .string()
   .transform(cleanTitle)
-  .pipe(z.string().min(1, '標題不可為空').max(TITLE_MAX, `標題最多 ${TITLE_MAX} 字`));
+  .pipe(z.string().min(1, 'Title is required').max(TITLE_MAX, `Title must be at most ${TITLE_MAX} characters`));
 
-const description = z.string().trim().max(DESCRIPTION_MAX, `描述最多 ${DESCRIPTION_MAX} 字`);
+const description = z.string().trim().max(DESCRIPTION_MAX, `Description must be at most ${DESCRIPTION_MAX} characters`);
 
 const status = z.enum(['todo', 'in-progress', 'done']);
 const priority = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 const dueDate = z
   .string()
-  .refine(isISODate, '日期格式需為 YYYY-MM-DD')
+  .refine(isISODate, 'Date must be YYYY-MM-DD')
   .nullable();
 
 const tags = z
   .array(z.string())
   .transform(cleanTags)
-  .pipe(z.array(z.string().max(TAG_MAX_LEN, `標籤最多 ${TAG_MAX_LEN} 字`)).max(TAGS_MAX, `標籤最多 ${TAGS_MAX} 個`));
+  .pipe(z.array(z.string().max(TAG_MAX_LEN, `Tags must be at most ${TAG_MAX_LEN} characters`)).max(TAGS_MAX, `At most ${TAGS_MAX} tags`));
 
 const subtask = z.object({
   id: z.uuid(),
   title,
   done: z.boolean(),
 });
-const subtasks = z.array(subtask).max(SUBTASKS_MAX, `子任務最多 ${SUBTASKS_MAX} 筆`);
+const subtasks = z.array(subtask).max(SUBTASKS_MAX, `At most ${SUBTASKS_MAX} subtasks`);
 
-const name = z.string().trim().min(1, '名稱不可為空').max(BOARD_NAME_MAX, `名稱最多 ${BOARD_NAME_MAX} 字`);
+const name = z.string().trim().min(1, 'Name is required').max(BOARD_NAME_MAX, `Name must be at most ${BOARD_NAME_MAX} characters`);
 
 export const boardCreate = z.object({ name });
 export const boardUpdate = z
   .object({ name: name.optional(), position: z.number().finite().optional() })
-  .refine((v) => v.name !== undefined || v.position !== undefined, '至少需要一個欄位');
+  .refine((v) => v.name !== undefined || v.position !== undefined, 'At least one field is required');
 
 const taskFields = {
   title,
@@ -111,9 +113,9 @@ export const taskUpdate = z
     insertAfterId: z.uuid().nullable().optional(),
     deletedAt: z.null().optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), '至少需要一個欄位')
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'At least one field is required')
   .refine((v) => v.insertAfterId === undefined || v.position === null, {
-    message: 'insertAfterId 只能搭配 position: null',
+    message: 'insertAfterId requires position: null',
     path: ['insertAfterId'],
   });
 
@@ -124,7 +126,7 @@ export const batchRequest = z
     status: status.optional(),
   })
   .refine((v) => v.op !== 'move' || v.status !== undefined, {
-    message: '移動需要指定狀態',
+    message: 'Move requires a status',
     path: ['status'],
   });
 

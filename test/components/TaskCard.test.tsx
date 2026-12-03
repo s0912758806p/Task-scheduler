@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
 import { TaskCard } from '@/components/TaskCard/TaskCard';
 import { indexById, openBlockers } from '@/lib/taskQueries';
 import type { Task } from '@/lib/types';
 import { sampleTasksAsTasks, TODAY } from '../fixtures/tasks';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const tasks = sampleTasksAsTasks();
 const byId = indexById(tasks);
@@ -27,6 +30,27 @@ function renderCard(task: Task, over: Partial<Parameters<typeof TaskCard>[0]> = 
   };
   render(<TaskCard {...props} />);
   return props;
+}
+
+function renderCardEn(task: Task, over: Partial<Parameters<typeof TaskCard>[0]> = {}) {
+  const blockers = openBlockers(task, byId);
+  render(
+    <I18nProvider locale="en">
+      <TaskCard
+        task={task}
+        blocked={blockers.length > 0}
+        blockers={blockers}
+        today={TODAY}
+        selected={false}
+        batchMode={false}
+        checked={false}
+        onOpen={vi.fn()}
+        onAdvance={vi.fn()}
+        onToggleCheck={vi.fn()}
+        {...over}
+      />
+    </I18nProvider>,
+  );
 }
 
 afterEach(cleanup);
@@ -80,5 +104,30 @@ describe('TaskCard', () => {
     fireEvent.click(screen.getByRole('button', { name: '撰寫 API 規格文件' }));
     expect(batch.onToggleCheck).toHaveBeenCalledWith(task);
     expect(batch.onOpen).not.toHaveBeenCalled();
+  });
+
+  describe('in English', () => {
+    it('an overdue card says "2 days overdue" and offers Start', () => {
+      // 實作使用者認證模組: in progress, urgent, due 2 days ago
+      renderCardEn(byTitle('實作使用者認證模組'));
+      expect(screen.getByText('2 days overdue')).toBeTruthy();
+      expect(screen.getByText('Urgent')).toBeTruthy();
+      expect(screen.getByRole('img', { name: 'Priority Urgent' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Mark done: 實作使用者認證模組' })).toBeTruthy();
+    });
+
+    it('a blocked card says it is waiting on a prerequisite', () => {
+      renderCardEn(byTitle('建立 CI/CD 流程'));
+      expect(screen.getByText('Waiting on 1 prerequisite')).toBeTruthy();
+    });
+
+    it('a done card says Completed <date>, or Done without a date', () => {
+      const done = byTitle('建立前端框架');
+      renderCardEn({ ...done, completedAt: new Date(2026, 11, 1, 12).toISOString() });
+      expect(screen.getByText('Completed Dec 1')).toBeTruthy();
+      cleanup();
+      renderCardEn({ ...done, completedAt: null });
+      expect(screen.getByText('Done')).toBeTruthy();
+    });
   });
 });

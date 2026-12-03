@@ -49,8 +49,8 @@ import { assertTaskQuota } from '@/server/services/quota';
 type Row = typeof tasks.$inferSelect;
 type DbStatus = Row['status'];
 
-const notFound = () => new ApiError(404, 'NOT_FOUND', '找不到這個任務');
-const cycle = () => new ApiError(409, 'DEPENDENCY_CYCLE', '前置任務不能包含自己或形成循環');
+const notFound = () => new ApiError(404, 'NOT_FOUND', 'Task not found');
+const cycle = () => new ApiError(409, 'DEPENDENCY_CYCLE', 'Dependencies cannot include the task itself or form a cycle');
 
 export const toDbStatus = (s: TaskStatus): DbStatus => (s === 'in-progress' ? 'in_progress' : s);
 /** Columns written when a task's status changes: entering done stamps completedAt, leaving clears it. */
@@ -123,7 +123,7 @@ export function checkDependencies(
   if (dependsOn.includes(taskId)) throw cycle();
   const invalid = dependsOn.filter((id) => !byId.has(id));
   if (invalid.length > 0) {
-    throw new ApiError(400, 'INVALID_DEPENDENCY', '前置任務必須是同一個看板上未刪除的任務', {
+    throw new ApiError(400, 'INVALID_DEPENDENCY', 'Dependencies must be live tasks on the same board', {
       invalid,
     });
   }
@@ -143,7 +143,7 @@ export function checkDependencies(
 function assertCanLeaveTodo(task: Task, byId: Map<string, Task>): void {
   const blockers = openBlockers({ ...task, status: 'todo' }, byId);
   if (blockers.length > 0) {
-    throw new ApiError(409, 'TASK_BLOCKED', '這個任務還在等待前置任務完成', {
+    throw new ApiError(409, 'TASK_BLOCKED', 'Task is blocked by unfinished dependencies', {
       blockedBy: blockers.map((t) => t.id),
     });
   }
@@ -202,7 +202,7 @@ async function insertPosition(
     .orderBy(asc(tasks.position));
   const at = afterId === null ? -1 : column.findIndex((t) => t.id === afterId);
   if (at === -1 && afterId !== null) {
-    throw new ApiError(400, 'INVALID_POSITION', '插入位置的任務不在目標欄位中');
+    throw new ApiError(400, 'INVALID_POSITION', 'insertAfterId is not in the target column');
   }
   // Gaps are POSITION_STEP after renumbering, so positionBetween never asks for another renumber.
   return positionBetween(column[at]?.position ?? null, column[at + 1]?.position ?? null) ?? 0;
@@ -213,7 +213,7 @@ export async function createTask(db: DB, userId: string, input: TaskCreateInput)
     await assertBoardOwned(tx, userId, input.boardId);
     await lockBoard(tx, input.boardId);
     await assertTaskQuota(tx, userId, 1);
-    const duplicate = () => new ApiError(409, 'DUPLICATE_ID', '這個任務 id 已經存在');
+    const duplicate = () => new ApiError(409, 'DUPLICATE_ID', 'Task id already exists');
     if (input.id !== undefined) {
       const [taken] = await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, input.id));
       if (taken) throw duplicate();

@@ -93,4 +93,45 @@ describe('parseQuickAdd', () => {
   it('collapses whitespace left by removed tokens', () => {
     expect(parseQuickAdd('寫   #a   文件  明天   !2', TODAY).title).toBe('寫 文件');
   });
+
+  it('cross-language precedence: within one language the last wins, across languages English wins', () => {
+    // The zh pass runs before the en pass, so an English token overrides a Chinese one whatever the order.
+    expect(parseQuickAdd('x !high !低', TODAY).priority).toBe(1);
+    expect(parseQuickAdd('x !低 !high', TODAY).priority).toBe(1);
+    expect(parseQuickAdd('x !高 !低', TODAY).priority).toBe(3); // same language: last wins
+    expect(parseQuickAdd('x !high !low', TODAY).priority).toBe(3);
+    expect(parseQuickAdd('x 明天 today', TODAY).dueDate).toBe(TODAY);
+    expect(parseQuickAdd('x today 明天', TODAY).dueDate).toBe(TODAY);
+  });
+
+  describe('English', () => {
+    const p = (s: string) => parseQuickAdd(s, '2026-12-03', 'en');
+    it('parses keywords and English chips', () => {
+      expect(p('Fix bug !high #frontend tomorrow')).toMatchObject({
+        title: 'Fix bug',
+        priority: 1,
+        tags: ['frontend'],
+        dueDate: '2026-12-04',
+        chips: ['Priority High', '#frontend', 'Tomorrow · Dec 4'],
+      });
+      expect(p('Ship !URGENT today').priority).toBe(0);
+    });
+    it('weekday names', () => {
+      expect(p('Plan friday').dueDate).toBe('2026-12-04');
+      expect(p('Plan thursday').dueDate).toBe('2026-12-10');
+      expect(p('Plan next monday').dueDate).toBe('2026-12-07');
+      expect(p('Plan Next Monday').title).toBe('Plan');
+    });
+    it('cross-language and delimiters', () => {
+      expect(p('Plan 下週一').dueDate).toBe('2026-12-07');
+      expect(parseQuickAdd('修 bug !high 明天', '2026-12-03').dueDate).toBe('2026-12-04');
+      expect(p("Review today's PR")).toMatchObject({ title: "Review today's PR", dueDate: null });
+      expect(p('Buy sun cream sat').dueDate).toBeNull();
+      expect(p("Prep Monday's slides").dueDate).toBeNull();
+      expect(p('Prep Mon slides').dueDate).toBeNull();
+    });
+    it('applies in the zh UI too: 準備 Monday 會議 gets a due date', () => {
+      expect(parseQuickAdd('準備 Monday 會議', '2026-12-03')).toMatchObject({ title: '準備 會議', dueDate: '2026-12-07' });
+    });
+  });
 });

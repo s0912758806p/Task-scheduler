@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore, useAppSelector } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { FilterPanel } from '@/components/TopBar/FilterPanel';
 import { ThemeProvider } from '@/client/theme';
 import { setPaletteOpen, setShortcutsOpen, toggleBatch } from '@/client/uiSlice';
@@ -53,7 +54,7 @@ beforeEach(() => {
 });
 function mount() {
   const toaster = createToaster();
-  store = makeStore({ toast: toaster.show });
+  store = makeStore({ toast: toaster.show, t: () => zhTW });
   render(
     <ThemeProvider initial="light">
       <Provider store={store}>

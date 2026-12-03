@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { I18nProvider } from '@/client/i18n';
+import type { Locale } from '@/lib/i18n/locale';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { ThemeProvider } from '@/client/theme';
 import { setPaletteOpen } from '@/client/uiSlice';
 import { createToaster, UndoProvider } from '@/client/undo';
@@ -14,6 +17,11 @@ import { installFetch, jsonResponse, route } from '../helpers/fetch';
 const MAIN = '3c7e1a52-0f4b-4d8e-9a61-7b2c5d8e4f10';
 const SIDE = '9d2f6b81-5c3a-4e7f-8b10-2a4c6e8d0f21';
 
+const setLocale = vi.fn();
+vi.mock('@/client/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/i18n')>()),
+  useSetLocale: () => setLocale,
+}));
 const push = vi.fn();
 let pathname = `/b/${MAIN}`;
 vi.mock('next/navigation', () => ({
@@ -83,19 +91,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderPalette() {
+function renderPalette(locale?: Locale) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
   store.dispatch(setPaletteOpen(true));
-  render(
+  const tree = (
     <ThemeProvider initial="light">
       <Provider store={store}>
         <UndoProvider toaster={toaster}>
           <CommandPalette onExportImport={onExportImport} onReminders={onReminders} />
         </UndoProvider>
       </Provider>
-    </ThemeProvider>,
+    </ThemeProvider>
   );
+  render(locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree);
   return store;
 }
 
@@ -186,5 +195,59 @@ describe('CommandPalette', () => {
     expect(onExportImport).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('option', { name: /開啟到期提醒/ }));
     expect(onReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it('zh: 切換語言（English） switches to en', async () => {
+    setLocale.mockClear();
+    renderPalette();
+    await screen.findByText('撰寫 API 規格文件');
+    fireEvent.click(screen.getByRole('option', { name: '切換語言（English）' }));
+    expect(setLocale).toHaveBeenCalledWith('en');
+  });
+
+  it('zh: the language name in the switch item carries lang="en"', async () => {
+    renderPalette();
+    await screen.findByText('撰寫 API 規格文件');
+    const option = screen.getByRole('option', { name: '切換語言（English）' });
+    expect(option.querySelector('[lang]')?.getAttribute('lang')).toBe('en');
+    expect(option.querySelector('[lang]')?.textContent).toBe('English');
+  });
+
+  describe('in English', () => {
+    const enInput = () => screen.getByPlaceholderText('Search tasks and boards, or type a command…');
+
+    it('lang finds Switch language (中文); Enter switches to zh-TW', async () => {
+      setLocale.mockClear();
+      renderPalette('en');
+      await screen.findByText('撰寫 API 規格文件');
+      fireEvent.change(enInput(), { target: { value: 'lang' } });
+      const option = screen.getByRole('option', { name: 'Switch language (中文)' });
+      expect(option.id).toBe('palette-switch-language');
+      expect(option.querySelector('[lang]')?.getAttribute('lang')).toBe('zh-Hant');
+      expect(option.querySelector('[lang]')?.textContent).toBe('中文');
+      fireEvent.keyDown(enInput(), { key: 'Enter' });
+      expect(setLocale).toHaveBeenCalledWith('zh-TW');
+    });
+
+    it('has the translated actions; Import / Export is enabled and runs', async () => {
+      onExportImport.mockClear();
+      renderPalette('en');
+      await screen.findByText('撰寫 API 規格文件');
+      const actions = within(screen.getByRole('group', { name: 'Actions' }));
+      for (const name of [/New task/, /Go to Today/, /Toggle theme/, /Enable due reminders/, /Undo/, /Switch to board “個人專案”/]) {
+        expect(actions.getByRole('option', { name })).toBeTruthy();
+      }
+      const xfer = screen.getByRole('option', { name: /Import \/ Export/ });
+      expect(xfer.getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(xfer);
+      expect(onExportImport).toHaveBeenCalledTimes(1);
+    });
+
+    it('no match offers to create a task', async () => {
+      renderPalette('en');
+      await screen.findByText('撰寫 API 規格文件');
+      fireEvent.change(enInput(), { target: { value: 'zzz' } });
+      await screen.findByText('No match for “zzz” — press ↵ to create it as a new task');
+    });
   });
 });

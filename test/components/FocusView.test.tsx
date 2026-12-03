@@ -9,14 +9,20 @@ import {
 } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@/client/i18n";
+import type { Locale } from "@/lib/i18n/locale";
+import { en } from "@/lib/i18n/messages";
 import { makeStore } from "@/client/store";
+import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from "@/client/undo";
 import { FocusView } from "@/components/FocusView/FocusView";
 import type { Board, Task } from "@/lib/types";
 import { stubBrowserApis } from "../helpers/dom";
 import { installFetch, jsonResponse, route } from "../helpers/fetch";
 import { BOARD_ID, sampleTasksAsTasks, TODAY } from "../fixtures/tasks";
-import { SAMPLE_TASKS } from "@/lib/sampleTasks";
+import { sampleTasks } from "@/lib/sampleTasks";
+
+const SAMPLE_TASKS = sampleTasks("zh-TW");
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -75,16 +81,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderFocus() {
+function renderFocus(locale?: Locale) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
-  render(
+  const store = makeStore({ toast: toaster.show, t: () => (locale === "en" ? en : zhTW) });
+  const tree = (
     <Provider store={store}>
       <UndoProvider toaster={toaster}>
         <FocusView />
       </UndoProvider>
-    </Provider>,
+    </Provider>
   );
+  render(locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree);
 }
 
 const group = (name: string) => screen.getByRole("region", { name });
@@ -234,5 +241,47 @@ describe("FocusView with no tasks", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/focus?task=abc", { scroll: false }));
     expect(posts()).toHaveLength(0);
     expect(screen.queryByRole("region", { name: "開始使用" })).toBeNull();
+  });
+});
+
+describe("FocusView in English", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 11, 3, 12, 0, 0)); // Thursday, 2026-12-03
+    tasks = sampleTasksAsTasks("2026-12-03");
+  });
+
+  it("shows the date, heading, groups and side cards in English", async () => {
+    renderFocus("en");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "3 tasks need your attention today" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Thursday, December 3")).toBeTruthy();
+    expect(screen.getByText("2 overdue, 1 due today · across 1 board")).toBeTruthy();
+    for (const name of ["Overdue", "Due today", "Next 7 days", "Waiting on prerequisites"]) {
+      expect(screen.getByRole("region", { name })).toBeTruthy();
+    }
+    expect(screen.getByText("Suggested first")).toBeTruthy();
+    expect(screen.getByText("Board progress")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open task" })).toBeTruthy();
+    expect(screen.getAllByText("In progress").length).toBeGreaterThan(0);
+  });
+
+  it("the empty state offers Load sample tasks and Go to board", async () => {
+    tasks = [];
+    renderFocus("en");
+    expect(await screen.findByRole("heading", { level: 1, name: "Start here" })).toBeTruthy();
+    const guide = screen.getByRole("region", { name: "Getting started" });
+    expect(within(guide).getByRole("link", { name: "Go to board" })).toBeTruthy();
+    fireEvent.click(within(guide).getByRole("button", { name: "Load sample tasks" }));
+    await waitFor(() => expect(sent.filter((x) => x.route === "POST /api/tasks")).toHaveLength(SAMPLE_TASKS.length));
+    const first = sent.find((x) => x.route === "POST /api/tasks")!.body as { title: string };
+    expect(/[一-鿿]/.test(first.title)).toBe(false);
+  });
+
+  it("the load error is English", async () => {
+    failTasks = true;
+    renderFocus("en");
+    expect(screen.getByLabelText("Loading")).toBeTruthy();
+    expect(await screen.findByText("Could not load your data. Reload the page and try again.")).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { authErrorMessage } from '../app/(auth)/login/authErrors';
+import { en, zhTW } from '@/lib/i18n/messages';
 
 describe('authErrorMessage', () => {
   it.each([
@@ -18,5 +19,19 @@ describe('authErrorMessage', () => {
     [{ status: 429 }, 'abc', '嘗試太多次，請稍後再試'],
     [{ code: 'SOMETHING_ELSE', status: 500 }, null, '登入失敗，請再試一次。'],
     [null, null, '登入失敗，請再試一次。'],
-  ])('%j / %s → %s', (e, retry, msg) => expect(authErrorMessage(e, retry)).toBe(msg));
+  ])('%j / %s → %s', (e, retry, msg) => expect(authErrorMessage(e, retry, zhTW.auth.errors)).toBe(msg));
+
+  it('speaks English with the en dictionary', () => {
+    const t = en.auth.errors;
+    expect(authErrorMessage({ status: 429 }, '30', t)).toBe('Too many attempts. Try again in 30 seconds.');
+    expect(authErrorMessage({ status: 429 }, null, t)).toBe('Too many attempts. Please try again later.');
+    expect(authErrorMessage({ code: 'INVALID_NAME' }, null, t)).toBe(t.invalidName);
+    expect(authErrorMessage({ code: 'INVALID_IMAGE' }, null, t)).toBe(t.invalidImage);
+    expect(authErrorMessage({ code: 'INVALID_NAME' }, null, zhTW.auth.errors)).toBe(zhTW.auth.errors.invalidName);
+    expect(authErrorMessage(null, null, t)).toBe(t.generic);
+  });
+
+  it('does not treat Object.prototype keys as codes', () => {
+    expect(authErrorMessage({ code: 'constructor' }, null, en.auth.errors)).toBe(en.auth.errors.generic);
+  });
 });

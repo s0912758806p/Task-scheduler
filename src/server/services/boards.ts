@@ -1,14 +1,19 @@
 // Board business logic (spec §7). Every function takes (db, userId, …); a board that does not exist
 // or belongs to someone else (or a non-UUID id) is ApiError 404 NOT_FOUND, never 403.
-// listBoards calls ensureDefaultBoard first (fallback if the sign-up hook failed), then returns the
-// user's boards by position with openCount = non-deleted, non-done tasks. createBoard checks the
-// per-user board quota (services/quota.ts) and appends at last position + POSITION_STEP. deleteBoard hard-deletes (tasks cascade) inside a transaction that
+// listBoards(db, userId, locale) calls ensureDefaultBoard first (fallback if the sign-up hook
+// failed), then returns the user's boards by position with openCount = non-deleted, non-done
+// tasks. createBoard checks the per-user board quota (services/quota.ts) and appends at last
+// position + POSITION_STEP. deleteBoard hard-deletes (tasks cascade) inside a transaction that
 // locks the user's boards, and refuses the last board with 409 LAST_BOARD.
-// ensureDefaultBoard gives a user with no boards an empty 「我的看板」
-// (position POSITION_STEP); users who already have any board are left untouched. Called from the
-// Better Auth user-create hook so the first sign-in lands on a usable board (spec §8).
+// ensureDefaultBoard(db, userId, locale) gives a user with no boards an empty board named
+// DEFAULT_BOARD_NAMES[locale] (「我的看板」 / "My board"; locale defaults to zh-TW, callers pass the
+// request's locale from localeFromHeaders) at position POSITION_STEP; users who already have any
+// board are left untouched. Called from the Better Auth user-create hook so the first sign-in
+// lands on a usable board (spec §8). The name is stored data: switching language later does not
+// rename it.
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
+import type { Locale } from '@/lib/i18n/locale';
 import { POSITION_STEP } from '@/lib/position';
 import type { Board } from '@/lib/types';
 import type { boardCreate, boardUpdate } from '@/lib/validation';
@@ -17,22 +22,23 @@ import type { DB } from '@/server/db';
 import { boards } from '@/server/db/schema';
 import { assertBoardQuota } from '@/server/services/quota';
 
-export const DEFAULT_BOARD_NAME = '我的看板';
+/** Name of the board created for a user who has none, by the request's language. */
+export const DEFAULT_BOARD_NAMES: Record<Locale, string> = { 'zh-TW': '我的看板', en: 'My board' };
 
-export async function ensureDefaultBoard(db: DB, userId: string): Promise<void> {
+export async function ensureDefaultBoard(db: DB, userId: string, locale: Locale = 'zh-TW'): Promise<void> {
   const existing = await db
     .select({ id: boards.id })
     .from(boards)
     .where(eq(boards.userId, userId))
     .limit(1);
   if (existing.length > 0) return;
-  await db.insert(boards).values({ userId, name: DEFAULT_BOARD_NAME, position: POSITION_STEP });
+  await db.insert(boards).values({ userId, name: DEFAULT_BOARD_NAMES[locale], position: POSITION_STEP });
 }
 
 export type BoardCreateInput = z.infer<typeof boardCreate>;
 export type BoardUpdateInput = z.infer<typeof boardUpdate>;
 
-const notFound = () => new ApiError(404, 'NOT_FOUND', '找不到這個看板');
+const notFound = () => new ApiError(404, 'NOT_FOUND', 'Board not found');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID_RE.test(s);
 
@@ -76,8 +82,8 @@ export async function assertBoardOwned(db: DB, userId: string, boardId: string):
   if (!row) throw notFound();
 }
 
-export async function listBoards(db: DB, userId: string): Promise<Board[]> {
-  await ensureDefaultBoard(db, userId);
+export async function listBoards(db: DB, userId: string, locale: Locale = 'zh-TW'): Promise<Board[]> {
+  await ensureDefaultBoard(db, userId, locale);
   const rows = await selectBoards(db)
     .where(eq(boards.userId, userId))
     .orderBy(asc(boards.position), asc(boards.createdAt));
@@ -126,7 +132,7 @@ export async function deleteBoard(db: DB, userId: string, id: string): Promise<v
       .where(eq(boards.userId, userId))
       .for('update');
     if (!owned.some((b) => b.id === id)) throw notFound();
-    if (owned.length <= 1) throw new ApiError(409, 'LAST_BOARD', '至少要保留一個看板');
+    if (owned.length <= 1) throw new ApiError(409, 'LAST_BOARD', 'Cannot delete the last board');
     await tx.delete(boards).where(and(eq(boards.id, id), eq(boards.userId, userId)));
   });
 }

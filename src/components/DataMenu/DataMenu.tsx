@@ -1,23 +1,25 @@
 'use client';
-// 匯入／匯出 dialog (spec §7), mounted once by AppShell and opened through uiSlice.dataMenuOpen by
+// Import / export dialog (spec §7; texts: dictionary `dataMenu`), mounted once by AppShell and opened through uiSlice.dataMenuOpen by
 // the Sidebar button and the command palette action (one implementation). Works on the board in the
 // URL (/b/<id>); on /focus there is no current board and both board buttons are disabled.
-// - 匯出: GET /api/boards/:id/export → blob → object URL → <a download>, named by the server's
+// - Export board: GET /api/boards/:id/export → blob → object URL → <a download>, named by the server's
 //   Content-Disposition (RFC 5987 filename* preferred, then filename), else board-YYYY-MM-DD.json.
 //   The object URL is revoked in a later task (setTimeout 0), after the download has started. A
-//   failed request toasts the server's message.
-// - 匯出全部資料 (always enabled): GET /api/export, downloaded the same way
+//   failed request toasts the dictionary text for the response's error code (errorMessage).
+// - Export all data (always enabled): GET /api/export, downloaded the same way
 //   (task-scheduler-YYYY-MM-DD.json) — every board and the account in one file.
-// - 匯入: pick a .json file → confirm 「匯入會取代「<看板>」目前的任務（其他看板不受影響）。可用 ⌘Z 復原。」
+// - Import: pick a .json file → confirm (`confirmContent(board)`: it replaces that board's tasks, undo with ⌘Z)
 //   → POST /api/boards/:id/import with the browser time zone. One undo command: undo = batch restore
 //   `replaced` then batch delete `imported`; redo = batch delete `replaced` then batch restore
-//   `imported` (the file is gone, so the request is never replayed). Toast 「已匯入 N 筆任務」 with
-//   復原; warnings open a Modal.info list. Errors (400/413/…) are toasted by the API layer; a file
-//   that is not JSON toasts 「這不是有效的 JSON 檔案」.
+//   `imported` (the file is gone, so the request is never replayed). Toast `imported(n)` with
+//   Undo; undo label `undoLabel(board)`; warnings open a Modal.info list, each worded from the dictionary by
+//   t.importWarnings[code](row, limit) (the server sends { code, row, limit? }). Errors (400/413/…)
+//   are toasted by the API layer, worded by code (errorMessage); a file that is not JSON toasts `invalidJson`; a network failure toasts `errors.network`.
 import { Modal } from 'antd';
 import { usePathname } from 'next/navigation';
 import { useRef } from 'react';
 import { errorMessage, useBatchTasksMutation, useGetBoardsQuery, useImportBoardMutation } from '@/client/api';
+import { useT } from '@/client/i18n';
 import { useAppDispatch, useAppSelector } from '@/client/store';
 import { setDataMenuOpen } from '@/client/uiSlice';
 import { useUndo } from '@/client/undo';
@@ -40,6 +42,7 @@ export function downloadName(header: string | null): string | null {
 
 export function DataMenu() {
   const open = useAppSelector((s) => s.ui.dataMenuOpen);
+  const t = useT();
   const dispatch = useAppDispatch();
   const pathname = usePathname();
   const { data: boards = [] } = useGetBoardsQuery();
@@ -65,7 +68,7 @@ export function DataMenu() {
         return;
       }
       if (!res.ok) {
-        showToast(errorMessage({ status: res.status, data: await res.json().catch(() => undefined) }));
+        showToast(errorMessage({ status: res.status, data: await res.json().catch(() => undefined) }, t));
         return;
       }
       const blob = await res.blob();
@@ -79,7 +82,7 @@ export function DataMenu() {
       // Not synchronously: some browsers start the download after click() returns.
       setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch {
-      showToast('無法連線到伺服器，請檢查網路後再試');
+      showToast(t.errors.network);
     }
   }
 
@@ -104,7 +107,7 @@ export function DataMenu() {
       if (ids.length > 0) await batchTasks({ ids, op }).unwrap();
     };
     push({
-      label: `匯入「${target.name}」`,
+      label: t.dataMenu.undoLabel(target.name),
       undo: async () => {
         await batch(replaced, 'restore');
         await batch(imported, 'delete');
@@ -114,18 +117,18 @@ export function DataMenu() {
         await batch(imported, 'restore');
       },
     });
-    showToast(`已匯入 ${imported.length} 筆任務`, true);
+    showToast(t.dataMenu.imported(imported.length), true);
     if (warnings.length > 0) {
       modal.info({
-        title: '匯入時有些資料已自動調整',
+        title: t.dataMenu.warningsTitle,
         content: (
           <ul className={styles.warnings}>
             {warnings.map((w, i) => (
-              <li key={i}>{w}</li>
+              <li key={i}>{t.importWarnings[w.code](w.row, w.limit)}</li>
             ))}
           </ul>
         ),
-        okText: '知道了',
+        okText: t.dataMenu.warningsOk,
       });
     }
   }
@@ -139,23 +142,23 @@ export function DataMenu() {
     try {
       parsed = JSON.parse(await file.text());
     } catch {
-      showToast('這不是有效的 JSON 檔案');
+      showToast(t.dataMenu.invalidJson);
       return;
     }
     const target = { id: board.id, name: board.name };
     modal.confirm({
-      title: '匯入看板',
-      content: `匯入會取代「${target.name}」目前的任務（其他看板不受影響）。可用 ⌘Z 復原。`,
-      okText: '匯入',
-      cancelText: '取消',
+      title: t.dataMenu.confirmTitle,
+      content: t.dataMenu.confirmContent(target.name),
+      okText: t.dataMenu.confirmOk,
+      cancelText: t.common.cancel,
       onOk: () => runImport(target, parsed),
     });
   }
 
   return (
     <>
-      <Modal open={open} title="匯入／匯出" footer={null} onCancel={close}>
-        <p className={styles.note}>{board ? `目前看板：「${board.name}」` : '開啟一個看板後，才能匯出或匯入那個看板。'}</p>
+      <Modal open={open} title={t.dataMenu.title} footer={null} onCancel={close}>
+        <p className={styles.note}>{board ? t.dataMenu.currentBoard(board.name) : t.dataMenu.noBoard}</p>
         <div className={styles.actions}>
           <button
             type="button"
@@ -163,20 +166,20 @@ export function DataMenu() {
             disabled={!board}
             onClick={() => board && void download(`/api/boards/${board.id}/export`, `board-${todayISO()}.json`)}
           >
-            匯出目前看板
+            {t.dataMenu.exportBoard}
           </button>
           <button type="button" className={styles.action} disabled={!board} onClick={pickFile}>
-            匯入檔案…
+            {t.dataMenu.importFile}
           </button>
         </div>
-        <p className={styles.note}>備份整個帳號：所有看板與任務存成一個檔案。</p>
+        <p className={styles.note}>{t.dataMenu.backupNote}</p>
         <div className={styles.actions}>
           <button
             type="button"
             className={styles.action}
             onClick={() => void download('/api/export', `task-scheduler-${todayISO()}.json`)}
           >
-            匯出全部資料
+            {t.dataMenu.exportAll}
           </button>
         </div>
       </Modal>
@@ -185,7 +188,7 @@ export function DataMenu() {
         type="file"
         accept=".json,application/json"
         hidden
-        aria-label="選擇要匯入的 JSON 檔案"
+        aria-label={t.dataMenu.fileInputLabel}
         onChange={(e) => void onFile(e)}
       />
       {modalHolder}

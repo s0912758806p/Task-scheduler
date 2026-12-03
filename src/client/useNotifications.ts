@@ -5,13 +5,15 @@
 //   permission is 'unsupported' when the browser has no Notification API.
 // - While permission is 'granted' (and the tasks are loaded) it checks right away and then every
 //   10 minutes. Due dates are plain dates: overdue = dueDate < today → 「任務已逾期」; due soon =
-//   dueDate is today or tomorrow → 「任務即將到期」. Open (not done) tasks only.
+//   dueDate is today or tomorrow → 「任務即將到期」. Title and body come from the dictionary
+//   section `notifications` (useT) in the UI language current when the notification is made. Open (not done) tasks only.
 // - If the Notification constructor throws (Android Chrome), checking stops for the session and
 //   permission reports 'unsupported'.
 // - Each task is notified once ever: ids are kept in localStorage `taskSchedulerNotifiedIds`
 //   (reads/writes are try/catch'd; unreadable storage counts as empty). tag = task id, no icon.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { addDays } from '@/lib/dates';
+import { useT } from './i18n';
 import { useGetTasksQuery } from './api';
 import { useToday } from './useToday';
 
@@ -51,31 +53,32 @@ const serverPermission = (): ReminderPermission => 'default';
 export function useNotifications(): Notifications {
   const { data: tasks } = useGetTasksQuery();
   const today = useToday();
+  const t = useT();
   // Notification.permission has no change event: read it per render, and remember the answer of
   // enable() so the UI updates at once.
   const browser = useSyncExternalStore(subscribeNever, currentPermission, serverPermission);
   const [answered, setAnswered] = useState<ReminderPermission | null>(null);
   const [broken, setBroken] = useState(false);
   const permission = broken ? 'unsupported' : (answered ?? browser);
-  const latest = useRef({ tasks, today });
+  const latest = useRef({ tasks, today, msg: t.notifications });
   useEffect(() => {
-    latest.current = { tasks, today };
+    latest.current = { tasks, today, msg: t.notifications };
   });
   const loaded = tasks !== undefined;
 
   const check = useCallback(() => {
-    const { tasks: list = [], today: day } = latest.current;
+    const { tasks: list = [], today: day, msg } = latest.current;
     const tomorrow = addDays(day, 1);
     const notified = readNotified();
     let changed = false;
-    for (const t of list) {
-      if (t.status === 'done' || t.dueDate === null || notified.has(t.id)) continue;
-      const overdue = t.dueDate < day;
-      if (!overdue && t.dueDate !== day && t.dueDate !== tomorrow) continue;
+    for (const task of list) {
+      if (task.status === 'done' || task.dueDate === null || notified.has(task.id)) continue;
+      const overdue = task.dueDate < day;
+      if (!overdue && task.dueDate !== day && task.dueDate !== tomorrow) continue;
       try {
-        new Notification(overdue ? '任務已逾期' : '任務即將到期', {
-          body: overdue ? `「${t.title}」已超過截止日` : `「${t.title}」將在 24 小時內到期`,
-          tag: t.id,
+        new Notification(overdue ? msg.overdueTitle : msg.dueSoonTitle, {
+          body: overdue ? msg.overdueBody(task.title) : msg.dueSoonBody(task.title),
+          tag: task.id,
         });
       } catch {
         // e.g. Android Chrome: permission exists but the constructor throws. Stop for this session.
@@ -83,7 +86,7 @@ export function useNotifications(): Notifications {
         queueMicrotask(() => setBroken(true)); // not synchronously: check() may run inside an effect
         return;
       }
-      notified.add(t.id);
+      notified.add(task.id);
       changed = true;
     }
     if (changed) writeNotified(notified);

@@ -2,7 +2,10 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
 import { createToaster, createUndoStack, UndoProvider, useUndo, type Command } from '@/client/undo';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 function cmd(label: string, undo: () => Promise<void> = async () => {}): Command & {
   undo: ReturnType<typeof vi.fn>;
@@ -226,6 +229,33 @@ describe('useUndo', () => {
     await act(() => hook.result.current.undoToast());
     expect(a.undo).toHaveBeenCalledOnce();
     expect(hook.result.current.toast?.text).toBe('已復原：刪除「A」');
+  });
+
+  it('speaks English inside an en provider (undone, redone and the failure texts)', async () => {
+    const stack = createUndoStack();
+    const toaster = createToaster();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(I18nProvider, { locale: 'en' } as never, createElement(UndoProvider, { stack, toaster }, children));
+    const hook = renderHook(() => useUndo(), { wrapper });
+    stack.push(cmd('Delete “A”'));
+    await act(() => hook.result.current.undo());
+    expect(toaster.get()?.text).toBe('Undone: Delete “A”');
+    await act(() => hook.result.current.redo());
+    expect(toaster.get()?.text).toBe('Redone: Delete “A”');
+    stack.push(
+      cmd('gone', async () => {
+        throw { status: 404 };
+      }),
+    );
+    await act(() => hook.result.current.undo());
+    expect(toaster.get()?.text).toBe('Cannot undo: the task no longer exists');
+    stack.push(
+      cmd('net', async () => {
+        throw new Error('offline');
+      }),
+    );
+    await act(() => hook.result.current.undo());
+    expect(toaster.get()?.text).toBe('Cannot undo');
   });
 
   it('toast auto-hides after 6 seconds; a new toast replaces the old one', () => {

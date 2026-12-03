@@ -4,8 +4,10 @@
 // 「新增子任務」 that adds on Enter (title cleaned like a task title; empty ignored; the Enter that
 // confirms an IME composition — isImeEnter, Safari's keyCode 229 included — ignored). New ids come
 // from crypto.randomUUID(). Every change hands the whole new list to onChange — the panel sends it
-// as one update. At SUBTASKS_MAX the input is disabled. Drag-to-reorder is deferred (spec allows it).
+// as one update. Texts come from the dictionary (`detail.subtasks` … `detail.subtasksFull`).
+// At SUBTASKS_MAX the input is disabled. Drag-to-reorder is deferred (spec allows it).
 import { useState } from 'react';
+import { useT } from '@/client/i18n';
 import { IconClose, IconPlus } from '@/components/icons';
 import { isImeEnter } from '@/lib/ime';
 import type { Subtask } from '@/lib/types';
@@ -13,6 +15,7 @@ import { cleanTitle, SUBTASKS_MAX, TITLE_MAX } from '@/lib/validation';
 import styles from './TaskDetailPanel.module.scss';
 
 export function SubtaskList({ subtasks, onChange }: { subtasks: Subtask[]; onChange: (next: Subtask[]) => void }) {
+  const t = useT();
   const [text, setText] = useState('');
   const done = subtasks.filter((s) => s.done).length;
   const full = subtasks.length >= SUBTASKS_MAX;
@@ -27,9 +30,9 @@ export function SubtaskList({ subtasks, onChange }: { subtasks: Subtask[]; onCha
   }
 
   return (
-    <section className={styles.subtasks} aria-label="子任務">
+    <section className={styles.subtasks} aria-label={t.detail.subtasks}>
       <div className={styles.subtaskHead}>
-        <span className={styles.label}>子任務</span>
+        <span className={styles.label}>{t.detail.subtasks}</span>
         {subtasks.length > 0 && <span className={styles.count}>{`${done} / ${subtasks.length}`}</span>}
       </div>
       {subtasks.length > 0 && (
@@ -48,7 +51,7 @@ export function SubtaskList({ subtasks, onChange }: { subtasks: Subtask[]; onCha
               <button
                 type="button"
                 className={styles.subtaskDelete}
-                aria-label={`刪除子任務：${s.title}`}
+                aria-label={t.detail.deleteSubtask(s.title)}
                 onClick={() => onChange(subtasks.filter((x) => x.id !== s.id))}
               >
                 <IconClose size={14} />
@@ -64,8 +67,8 @@ export function SubtaskList({ subtasks, onChange }: { subtasks: Subtask[]; onCha
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={add}
-          aria-label="新增子任務"
-          placeholder={full ? `子任務最多 ${SUBTASKS_MAX} 筆` : '新增子任務，按 Enter 加入'}
+          aria-label={t.detail.addSubtask}
+          placeholder={full ? t.detail.subtasksFull(SUBTASKS_MAX) : t.detail.addSubtaskPlaceholder}
           maxLength={TITLE_MAX}
           disabled={full}
           enterKeyHint="done"

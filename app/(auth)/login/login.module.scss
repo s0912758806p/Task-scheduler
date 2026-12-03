@@ -1,6 +1,6 @@
 // Login card: the 「不註冊，直接試用」 button with its note, a 「或使用帳號」 divider, 登入／註冊 tabs,
 // the email/password form with its primary submit button, then (only when an OAuth provider is
-// configured) a 「或」 divider and the provider buttons, and the 隱私權說明 link last. Colours use the
+// configured) a 「或」 divider and the provider buttons, and the bottom row (隱私權說明 link + language switch) last. Colours use the
 // spec §9 tokens as CSS variables (src/styles/tokens.scss), with the light-theme values as fallbacks.
 .page {
   min-height: 100vh;
@@ -162,11 +162,13 @@
   color: var(--danger, #b91c1c);
 }
 
-// 隱私權說明 link at the bottom of the card.
+// Bottom row of the card: the 隱私權說明 link and the language switch, side by side.
 .legal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin: 4px 0 0;
   font-size: 12px;
-  text-align: center;
 
   a {
     color: var(--text-3, #6b6963);

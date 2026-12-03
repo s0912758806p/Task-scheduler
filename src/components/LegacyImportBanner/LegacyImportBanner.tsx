@@ -9,9 +9,10 @@
 //   `taskSchedulerMigrated=1` and toasts 「已匯入 N 筆舊任務」. A failure keeps the banner (the API
 //   layer already toasted the reason).
 // - 略過: writes `taskSchedulerMigrated=1`.
-// The old keys are never deleted. All localStorage access is try/catch'd and happens after mount.
+// Text comes from the dictionary (legacyImport). The old keys are never deleted. All localStorage access is try/catch'd and happens after mount.
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useImportLocalMutation } from '@/client/api';
+import { useT } from '@/client/i18n';
 import { useUndo } from '@/client/undo';
 import styles from './LegacyImportBanner.module.scss';
 
@@ -88,6 +89,7 @@ export function LegacyImportBanner() {
   const legacy = done ? null : found;
   const [importLocal, { isLoading }] = useImportLocalMutation();
   const { showToast } = useUndo();
+  const t = useT();
 
   if (!legacy) return null;
 
@@ -101,7 +103,7 @@ export function LegacyImportBanner() {
       }).unwrap();
       markMigrated();
       setDone(true);
-      showToast(`已匯入 ${result.taskCount} 筆舊任務`);
+      showToast(t.legacyImport.imported(result.taskCount));
     } catch {
       // already toasted by the API layer; keep the banner so the user can retry or skip
     }
@@ -113,16 +115,16 @@ export function LegacyImportBanner() {
   }
 
   return (
-    <div className={styles.banner} role="region" aria-label="舊資料搬家">
+    <div className={styles.banner} role="region" aria-label={t.legacyImport.label}>
       <span className={styles.text}>
-        {`發現這台裝置上的舊資料（${legacy.boardCount} 個看板、${legacy.taskCount} 筆任務）`}
+        {t.legacyImport.found(legacy.boardCount, legacy.taskCount)}
       </span>
       <span className={styles.actions}>
         <button type="button" className={styles.primary} disabled={isLoading} onClick={() => void runImport()}>
-          匯入
+          {t.legacyImport.importAction}
         </button>
         <button type="button" className={styles.secondary} disabled={isLoading} onClick={skip}>
-          略過
+          {t.legacyImport.skip}
         </button>
       </span>
     </div>

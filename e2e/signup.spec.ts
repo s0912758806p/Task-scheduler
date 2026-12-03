@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 test.skip(!process.env.DATABASE_URL, '需要 DATABASE_URL（測試用 Neon branch）；未設定時略過 E2E。');
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ storageState: { cookies: [], origins: [] }, locale: 'zh-TW' }); // Chinese UI (default browser locale is en-US)
 
 test('sign up from the login page', async ({ page }) => {
   await page.goto('/login');

@@ -2,22 +2,18 @@
 // One board row in the sidebar: link to /b/<id> with its open-task count. Double-click the name to
 // rename inline (Enter / blur saves a changed, non-empty name — the Enter that confirms an IME
 // composition is ignored (isImeEnter); Esc cancels, with preventDefault so it does not also close the
-// detail panel). Right-click the row or press ⋯ for the menu: 重新命名 / 刪除看板 (the delete
-// confirmation lives in Sidebar).
+// detail panel). Right-click the row or press ⋯ for the menu: rename / delete board (dictionary
+// `sidebar`; the delete confirmation lives in Sidebar).
 import { Dropdown, type MenuProps } from 'antd';
 import Link from 'next/link';
 import { useState, type KeyboardEvent } from 'react';
 import { useUpdateBoardMutation } from '@/client/api';
+import { useT } from '@/client/i18n';
 import { IconBoard, IconMore } from '@/components/icons';
 import { isImeEnter } from '@/lib/ime';
 import { BOARD_NAME_MAX } from '@/lib/validation';
 import type { Board } from '@/lib/types';
 import styles from './Sidebar.module.scss';
-
-const MENU: MenuProps['items'] = [
-  { key: 'rename', label: '重新命名' },
-  { key: 'delete', label: '刪除看板', danger: true },
-];
 
 export function BoardItem({
   board,
@@ -32,6 +28,11 @@ export function BoardItem({
   onNavigate: () => void;
   onDelete: () => void;
 }) {
+  const t = useT();
+  const menu: MenuProps['items'] = [
+    { key: 'rename', label: t.sidebar.rename },
+    { key: 'delete', label: t.sidebar.deleteBoard, danger: true },
+  ];
   const [editing, setEditing] = useState(false);
   const [updateBoard] = useUpdateBoardMutation();
 
@@ -56,12 +57,12 @@ export function BoardItem({
 
   return (
     <li>
-      <Dropdown menu={{ items: MENU, onClick: onMenu }} trigger={['contextMenu']}>
+      <Dropdown menu={{ items: menu, onClick: onMenu }} trigger={['contextMenu']}>
         <div className={styles.boardRow}>
           {editing ? (
             <input
               className={styles.renameInput}
-              aria-label="看板名稱"
+              aria-label={t.sidebar.boardName}
               defaultValue={board.name}
               maxLength={BOARD_NAME_MAX}
               autoFocus
@@ -84,8 +85,8 @@ export function BoardItem({
               {count > 0 && <span className={styles.count}>{count}</span>}
             </Link>
           )}
-          <Dropdown menu={{ items: MENU, onClick: onMenu }} trigger={['click']}>
-            <button type="button" className={styles.more} aria-label={`「${board.name}」的選項`}>
+          <Dropdown menu={{ items: menu, onClick: onMenu }} trigger={['click']}>
+            <button type="button" className={styles.more} aria-label={t.sidebar.boardOptions(board.name)}>
               <IconMore />
             </button>
           </Dropdown>

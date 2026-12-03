@@ -6,12 +6,15 @@
 // tasks, done ones prefixed 「✓ 」; the value is only those live tasks — an id the list cannot show,
 // e.g. a soft-deleted prerequisite, is not displayed and is dropped by the next change, because the
 // server refuses non-live prerequisites with 400 INVALID_DEPENDENCY) and, for an existing task,
-// 建立時間. Each change goes to onChange as a partial patch; whether that is a server update or a
+// 建立時間 (formatted with a per-call dayjs locale, never the global one). Each change goes to onChange as a partial patch; whether that is a server update or a
 // draft is the panel's business.
+// Labels, placeholders and the 建立時間 format come from the dictionary (`detail`, `priority`).
 // Popup open/close is reported through onPopupChange so Esc closes the dropdown, not the panel.
 import { DatePicker, Select } from 'antd';
 import dayjs from 'dayjs';
 import { useId } from 'react';
+import { useLocale, useT } from '@/client/i18n';
+import { priorityName } from '@/lib/i18n/messages';
 import type { Priority, Task } from '@/lib/types';
 import { cleanTags } from '@/lib/validation';
 import styles from './TaskDetailPanel.module.scss';
@@ -32,15 +35,12 @@ export interface TaskFieldsProps {
   onPopupChange: (key: string, open: boolean) => void;
 }
 
-const PRIORITIES: { value: Priority; name: string }[] = [
-  { value: 0, name: '緊急' },
-  { value: 1, name: '高' },
-  { value: 2, name: '中' },
-  { value: 3, name: '低' },
-];
+const PRIORITY_VALUES: Priority[] = [0, 1, 2, 3];
 
 export function TaskFields(props: TaskFieldsProps) {
   const { selfId, boardTasks, onChange, onPopupChange } = props;
+  const t = useT();
+  const locale = useLocale();
   const id = useId();
 
   const depOptions = boardTasks
@@ -56,7 +56,7 @@ export function TaskFields(props: TaskFieldsProps) {
     <div className={styles.fields}>
       <div className={styles.row}>
         <span className={styles.label} id={`${id}-priority`}>
-          優先級
+          {t.detail.priority}
         </span>
         <Select
           className={styles.control}
@@ -64,12 +64,12 @@ export function TaskFields(props: TaskFieldsProps) {
           value={props.priority}
           onChange={(priority: Priority) => onChange({ priority })}
           onOpenChange={(open) => onPopupChange('priority', open)}
-          options={PRIORITIES.map((p) => ({
-            value: p.value,
+          options={PRIORITY_VALUES.map((p) => ({
+            value: p,
             label: (
               <span className={styles.priorityOption}>
-                <span className={`${styles.dot} ${styles[`p${p.value}`]}`} aria-hidden="true" />
-                {p.name}
+                <span className={`${styles.dot} ${styles[`p${p}`]}`} aria-hidden="true" />
+                {priorityName(t, p)}
               </span>
             ),
           }))}
@@ -78,12 +78,12 @@ export function TaskFields(props: TaskFieldsProps) {
 
       <div className={styles.row}>
         <span className={styles.label} id={`${id}-due`}>
-          截止日
+          {t.detail.dueDate}
         </span>
         <DatePicker
           className={styles.control}
           aria-labelledby={`${id}-due`}
-          placeholder="選擇日期"
+          placeholder={t.detail.pickDate}
           value={props.dueDate ? dayjs(props.dueDate) : null}
           onChange={(d) => onChange({ dueDate: d ? d.format('YYYY-MM-DD') : null })}
           onOpenChange={(open) => onPopupChange('due', open)}
@@ -92,16 +92,16 @@ export function TaskFields(props: TaskFieldsProps) {
 
       <div className={styles.row}>
         <span className={styles.label} id={`${id}-tags`}>
-          標籤
+          {t.detail.tags}
         </span>
         <Select
           className={styles.control}
           aria-labelledby={`${id}-tags`}
           mode="tags"
-          placeholder="新增標籤"
+          placeholder={t.detail.addTag}
           value={props.tags}
           options={tagOptions}
-          tokenSeparators={[',', '，']}
+          tokenSeparators={[',', '\uFF0C']} // ASCII and full-width comma, whichever the IME types
           onChange={(tags: string[]) => onChange({ tags: cleanTags(tags) })}
           onOpenChange={(open) => onPopupChange('tags', open)}
         />
@@ -109,13 +109,13 @@ export function TaskFields(props: TaskFieldsProps) {
 
       <div className={styles.row}>
         <span className={styles.label} id={`${id}-deps`}>
-          前置任務
+          {t.detail.prerequisites}
         </span>
         <Select
           className={styles.control}
           aria-labelledby={`${id}-deps`}
           mode="multiple"
-          placeholder={depOptions.length === 0 ? '這個看板沒有其他任務' : '選擇前置任務'}
+          placeholder={depOptions.length === 0 ? t.detail.noOtherTasks : t.detail.pickPrerequisites}
           value={shownDeps}
           options={depOptions}
           optionFilterProp="label"
@@ -127,8 +127,8 @@ export function TaskFields(props: TaskFieldsProps) {
 
       {props.createdAt && (
         <div className={styles.row}>
-          <span className={styles.label}>建立時間</span>
-          <span className={styles.value}>{dayjs(props.createdAt).format('YYYY年M月D日 HH:mm')}</span>
+          <span className={styles.label}>{t.detail.createdAt}</span>
+          <span className={styles.value}>{dayjs(props.createdAt).locale(locale === 'en' ? 'en' : 'zh-tw').format(t.detail.createdAtFormat)}</span>
         </div>
       )}
     </div>

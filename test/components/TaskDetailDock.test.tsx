@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
+import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from '@/client/undo';
 import { MOBILE_QUERY, useMediaQuery } from '@/client/useMediaQuery';
 import { QuickAdd } from '@/components/QuickAdd/QuickAdd';
@@ -68,7 +69,7 @@ afterEach(() => {
 
 function renderDock(extra?: React.ReactNode) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => zhTW });
   return render(
     <Provider store={store}>
       <UndoProvider toaster={toaster}>

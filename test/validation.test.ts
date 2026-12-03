@@ -85,3 +85,37 @@ describe('boardCreate / exportV2', () => {
     expect(exportV2.safeParse({ ...ok, format: 'x' }).success).toBe(false);
   });
 });
+
+describe('error messages (API consumers only, so English)', () => {
+  const messages = (r: { success: boolean; error?: { issues: { message: string }[] } }) =>
+    r.error?.issues.map((i) => i.message) ?? [];
+
+  it('uses short English messages for every custom check', () => {
+    const id = crypto.randomUUID();
+    const all = [
+      ...messages(taskCreate.safeParse({ boardId, title: '  ' })),
+      ...messages(taskCreate.safeParse({ boardId, title: 'x'.repeat(201) })),
+      ...messages(taskCreate.safeParse({ boardId, title: 'x', description: 'd'.repeat(5001) })),
+      ...messages(taskCreate.safeParse({ boardId, title: 'x', dueDate: '2026-02-30' })),
+      ...messages(taskCreate.safeParse({ boardId, title: 'x', tags: ['t'.repeat(31)] })),
+      ...messages(taskCreate.safeParse({ boardId, title: 'x', tags: Array.from({ length: 21 }, (_, i) => `t${i}`) })),
+      ...messages(
+        taskCreate.safeParse({
+          boardId,
+          title: 'x',
+          subtasks: Array.from({ length: 51 }, () => ({ id: crypto.randomUUID(), title: 's', done: false })),
+        }),
+      ),
+      ...messages(boardCreate.safeParse({ name: ' ' })),
+      ...messages(boardCreate.safeParse({ name: 'n'.repeat(61) })),
+      ...messages(taskUpdate.safeParse({})),
+      ...messages(taskUpdate.safeParse({ insertAfterId: id, position: 5 })),
+      ...messages(batchRequest.safeParse({ ids: [id], op: 'move' })),
+    ];
+    expect(all).toHaveLength(12);
+    for (const m of all) expect(m).not.toMatch(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u);
+    expect(all).toContain('Title is required');
+    expect(all).toContain('Name is required');
+    expect(all).toContain('At least one field is required');
+  });
+});

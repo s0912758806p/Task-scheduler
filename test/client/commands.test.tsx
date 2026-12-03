@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/client/api';
 import { useTaskCommands } from '@/client/commands';
 import { makeStore } from '@/client/store';
+import { I18nProvider } from '@/client/i18n';
+import type { Locale } from '@/lib/i18n/locale';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { createToaster, createUndoStack, UndoProvider, useUndo } from '@/client/undo';
-import { SAMPLE_TASKS } from '@/lib/sampleTasks';
+import { sampleTasks } from '@/lib/sampleTasks';
 import type { Task } from '@/lib/types';
 import { installFetch, jsonResponse, route } from '../helpers/fetch';
+
+const SAMPLE_TASKS = sampleTasks('zh-TW');
 
 const BOARD = 'board-1';
 
@@ -68,21 +73,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup() {
+async function setup(locale?: Locale) {
   const toaster = createToaster();
   const stack = createUndoStack();
-  const store = makeStore({ toast: toaster.show });
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
   await store.dispatch(api.endpoints.getTasks.initiate());
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <Provider store={store}>
-      <UndoProvider stack={stack} toaster={toaster}>
-        {children}
-      </UndoProvider>
-    </Provider>
-  );
+  const wrapper = ({ children }: { children: ReactNode }) => {
+    const tree = (
+      <Provider store={store}>
+        <UndoProvider stack={stack} toaster={toaster}>
+          {children}
+        </UndoProvider>
+      </Provider>
+    );
+    return locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree;
+  };
   const hook = renderHook(() => ({ cmds: useTaskCommands(), undo: useUndo() }), { wrapper });
   return { hook, toaster };
 }
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const patches = () => sent.filter((s) => s.route.startsWith('PATCH'));
 
@@ -256,5 +266,81 @@ describe('useTaskCommands', () => {
     const posts = sent.filter((s) => s.route === 'POST /api/tasks/batch').map((s) => (s.body as { ids: string[] }).ids.length);
     expect(posts).toEqual([500, 100]);
     expect(result).not.toBeNull();
+  });
+
+  describe('in English', () => {
+    it('move to another column: toast, then undo toast and label are English', async () => {
+      const { hook, toaster } = await setup('en');
+      await act(() => hook.result.current.cmds.move(tasks[1], 'in-progress', 512, null));
+      expect(toaster.get()?.text).toBe('Moved to In progress: “任務 b”');
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Move “任務 b”');
+    });
+
+    it('done, edit label, delete and the blocked refusal', async () => {
+      tasks[1] = task('b', { position: 2048, dependsOn: ['a'] });
+      const { hook, toaster } = await setup('en');
+      await act(() => hook.result.current.cmds.move(tasks[1], 'in-progress', 0, null));
+      expect(toaster.get()?.text).toBe('“任務 b” is waiting for 1 prerequisite task to finish');
+
+      await act(() => hook.result.current.cmds.update(tasks[2], { status: 'done' }));
+      expect(toaster.get()?.text).toBe('Completed “任務 c”');
+
+      await act(() => hook.result.current.cmds.update(tasks[0], { priority: 0 }));
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Edit “任務 a”');
+
+      await act(() => hook.result.current.cmds.remove(tasks[0]));
+      expect(toaster.get()?.text).toBe('Deleted “任務 a”');
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Delete “任務 a”');
+    });
+
+    it('loadSamples creates the English samples, toasts in English and undoes with an English label', async () => {
+      const { hook, toaster } = await setup('en');
+      await act(async () => {
+        await hook.result.current.cmds.loadSamples(BOARD);
+      });
+      const posts = sent.filter((s) => s.route === 'POST /api/tasks').map((s) => s.body as Task);
+      expect(posts).toHaveLength(SAMPLE_TASKS.length);
+      expect(posts.every((p) => !/[一-鿿]/.test(p.title))).toBe(true);
+      expect(toaster.get()?.text).toBe(`Loaded ${SAMPLE_TASKS.length} sample tasks`);
+      batchReply = { updated: posts.map((p) => p.id), skipped: [] };
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Load sample tasks');
+    });
+
+    it('create label', async () => {
+      const { hook, toaster } = await setup('en');
+      await act(() => hook.result.current.cmds.create({ boardId: 'x', title: 'New one' }));
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Create “New one”');
+    });
+
+    it('batch move: skipped, singular/plural, nothing to move', async () => {
+      batchReply = { updated: ['a'], skipped: [{ id: 'b', reason: 'TASK_BLOCKED' }] };
+      const { hook, toaster } = await setup('en');
+      await act(() => hook.result.current.cmds.batchMove(['a', 'b'], 'done'));
+      expect(toaster.get()?.text).toBe('Moved 1 task, skipped 1 waiting on prerequisites');
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Move 1 task');
+
+      batchReply = { updated: ['a', 'b'], skipped: [] };
+      await act(() => hook.result.current.cmds.batchMove(['a', 'b'], 'done'));
+      expect(toaster.get()?.text).toBe('Moved 2 tasks');
+
+      batchReply = { updated: ['c'], skipped: [] };
+      await act(() => hook.result.current.cmds.batchMove(['c'], 'in-progress'));
+      expect(toaster.get()?.text).toBe('No tasks needed to move');
+    });
+
+    it('batch delete: plural toast and undo label', async () => {
+      batchReply = { updated: ['a', 'b', 'c'], skipped: [] };
+      const { hook, toaster } = await setup('en');
+      await act(() => hook.result.current.cmds.batchRemove(['a', 'b', 'c']));
+      expect(toaster.get()?.text).toBe('Deleted 3 tasks');
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Delete 3 tasks');
+    });
   });
 });
