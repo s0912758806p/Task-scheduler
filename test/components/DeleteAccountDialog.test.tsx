@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
 import { DeleteAccountDialog, deleteErrorMessage } from '@/components/Sidebar/DeleteAccountDialog';
 import { en, zhTW } from '@/lib/i18n/messages';
 import { stubBrowserApis } from '../helpers/dom';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 type Reply = { data: unknown; error: { code?: string; status?: number } | null };
 const h = vi.hoisted(() => ({
@@ -76,6 +79,37 @@ describe('DeleteAccountDialog', () => {
     open();
     expect(await screen.findByText('無法載入帳號資訊，請稍後再試')).toBeTruthy();
     expect(deleteButton().disabled).toBe(true);
+  });
+});
+
+describe('DeleteAccountDialog in English', () => {
+  const openEn = () =>
+    render(
+      <I18nProvider locale="en">
+        <DeleteAccountDialog open onClose={onClose} />
+      </I18nProvider>,
+    );
+
+  it('titles, button and the password prompt are English', async () => {
+    openEn();
+    expect(await screen.findByRole('dialog', { name: 'Delete account' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Download all my data first' }).getAttribute('href')).toBe('/api/export');
+    expect(await screen.findByLabelText('Enter your password to confirm')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Delete account permanently' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('without a password the confirmation word is delete (not 刪除)', async () => {
+    h.accounts = { data: [{ providerId: 'github' }], error: null };
+    openEn();
+    const input = await screen.findByLabelText('Type “delete” to confirm');
+    const button = () => screen.getByRole('button', { name: 'Delete account permanently' }) as HTMLButtonElement;
+    fireEvent.change(input, { target: { value: '刪除' } });
+    expect(button().disabled).toBe(true);
+    fireEvent.change(input, { target: { value: 'delete' } });
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+    await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith('/login'));
+    expect(deleteUser).toHaveBeenCalledWith({});
   });
 });
 

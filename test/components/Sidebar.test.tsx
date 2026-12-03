@@ -4,7 +4,9 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/client/api';
 import { makeStore } from '@/client/store';
-import { zhTW } from '@/lib/i18n/messages';
+import { I18nProvider } from '@/client/i18n';
+import type { Locale } from '@/lib/i18n/locale';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { ThemeProvider } from '@/client/theme';
 import type { Notifications } from '@/client/useNotifications';
 import { createToaster, UndoProvider } from '@/client/undo';
@@ -23,6 +25,11 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }),
+}));
+const setLocale = vi.fn();
+vi.mock('@/client/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/i18n')>()),
+  useSetLocale: () => setLocale,
 }));
 const signOut = vi.fn(async () => ({ error: null }));
 const deleteAnonymousUser = vi.fn(async () => ({ error: null }));
@@ -110,18 +117,20 @@ afterEach(() => {
 function renderSidebar(
   reminders: Notifications = { permission: 'default', enable: vi.fn() },
   user: SidebarUser = { name: '王小明', email: 'ming@example.com', image: null },
+  locale?: Locale,
 ) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show, t: () => zhTW });
-  render(
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
+  const tree = (
     <ThemeProvider initial="light">
       <Provider store={store}>
         <UndoProvider toaster={toaster}>
           <Sidebar user={user} reminders={reminders} />
         </UndoProvider>
       </Provider>
-    </ThemeProvider>,
+    </ThemeProvider>
   );
+  render(locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree);
   return store;
 }
 
@@ -278,5 +287,63 @@ describe('Sidebar', () => {
   it('shows 此瀏覽器不支援通知 (disabled) when Notification is unavailable', () => {
     renderSidebar({ permission: 'unsupported', enable: vi.fn() });
     expect((screen.getByRole('button', { name: '此瀏覽器不支援通知' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe('in English', () => {
+    const noReminders: Notifications = { permission: 'default', enable: vi.fn() };
+    const ming: SidebarUser = { name: 'Ming', email: 'ming@example.com', image: null };
+
+    it('translates the sidebar chrome', async () => {
+      renderSidebar(noReminders, ming, 'en');
+      await screen.findByRole('link', { name: /我的看板/ }); // user content stays as typed
+      expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeTruthy();
+      for (const name of [/Today/, /New board/, /Theme: Light/, /Import \/ Export/, /Due reminders/, /Shortcuts/]) {
+        expect(screen.getByRole(name.source === 'Today' ? 'link' : 'button', { name })).toBeTruthy();
+      }
+    });
+
+    it('the user menu offers Privacy, Sign out, Delete account… and Language', async () => {
+      renderSidebar(noReminders, ming, 'en');
+      fireEvent.click(await screen.findByRole('button', { name: /Ming/ }));
+      expect(await screen.findByRole('menuitem', { name: /Privacy/ })).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: /Sign out/ })).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: /Delete account…/ })).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: /Language/ })).toBeTruthy();
+    });
+
+    it('the Language submenu lists both languages in their own names and switches', async () => {
+      setLocale.mockClear();
+      renderSidebar(noReminders, ming, 'en');
+      fireEvent.click(await screen.findByRole('button', { name: /Ming/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /Language/ }));
+      const english = await screen.findByRole('menuitem', { name: /English/ });
+      expect(english.className).toContain('selected'); // the current language is checked
+      fireEvent.click(screen.getByRole('menuitem', { name: /中文/ }));
+      expect(setLocale).toHaveBeenCalledWith('zh-TW');
+    });
+
+    it('the zh user menu switches to English', async () => {
+      setLocale.mockClear();
+      renderSidebar();
+      fireEvent.click(await screen.findByRole('button', { name: /王小明/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /語言/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /English/ }));
+      expect(setLocale).toHaveBeenCalledWith('en');
+    });
+
+    it('a trial account shows Guest; its menu has End trial and no Delete account…', async () => {
+      renderSidebar(noReminders, { name: '訪客', email: 'x@guest.invalid', image: null, isAnonymous: true }, 'en');
+      fireEvent.click(await screen.findByRole('button', { name: /Guest/ }));
+      expect(await screen.findByText('Trial account · deleted after 24 hours')).toBeTruthy();
+      expect(screen.getByRole('menuitem', { name: /End trial/ })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: /Delete account/ })).toBeNull();
+    });
+
+    it('Delete account… opens the English dialog', async () => {
+      renderSidebar(noReminders, ming, 'en');
+      fireEvent.click(await screen.findByRole('button', { name: /Ming/ }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: /Delete account…/ }));
+      expect(await screen.findByRole('dialog', { name: 'Delete account' })).toBeTruthy();
+    });
   });
 });

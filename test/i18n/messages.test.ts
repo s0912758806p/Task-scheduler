@@ -22,9 +22,10 @@ describe('messages', () => {
     });
   });
 
-  it('en contains no CJK text (except common.switchLanguage)', () => {
+  it('en contains no CJK text (except the two language-switch labels)', () => {
     walk(en, en, '', (path, v) => {
-      if (path === 'common.switchLanguage') return;
+      // The language-switch labels name the other language in its own script.
+      if (path === 'common.switchLanguage' || path === 'palette.switchLanguage') return;
       const s = typeof v === 'function' ? (v as (...a: number[]) => string)(1, 2, 3) : v;
       expect(typeof s, path).toBe('string');
       expect(CJK.test(s as string), `${path}: ${s}`).toBe(false);

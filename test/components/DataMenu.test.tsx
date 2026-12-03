@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
 import { I18nProvider } from '@/client/i18n';
-import { zhTW } from '@/lib/i18n/messages';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { setDataMenuOpen } from '@/client/uiSlice';
 import { createToaster, createUndoStack, UndoProvider } from '@/client/undo';
 import { DataMenu, downloadName } from '@/components/DataMenu/DataMenu';
@@ -54,7 +54,7 @@ afterEach(() => {
 function setup(locale?: 'en') {
   const toaster = createToaster();
   const stack = createUndoStack();
-  const store = makeStore({ toast: toaster.show, t: () => zhTW });
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
   store.dispatch(setDataMenuOpen(true));
   const menu = (
     <Provider store={store}>
@@ -70,7 +70,7 @@ function setup(locale?: 'en') {
 function chooseFile(content: string) {
   const file = new File([content], 'board.json', { type: 'application/json' });
   Object.defineProperty(file, 'text', { value: async () => content });
-  const input = screen.getByLabelText('選擇要匯入的 JSON 檔案') as HTMLInputElement;
+  const input = screen.getByLabelText(/^(選擇要匯入的 JSON 檔案|Choose a JSON file to import)$/) as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
 }
 
@@ -201,11 +201,34 @@ describe('DataMenu', () => {
       },
     };
     setup('en');
-    await screen.findByText('目前看板：「我的看板」'); // the rest of the dialog is translated in a later task
+    await screen.findByText('Current board: “我的看板”');
     chooseFile('[]');
-    fireEvent.click(await screen.findByRole('button', { name: /匯\s*入$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Import$/ }));
     expect(await screen.findByText('Row 3: a dependency formed a cycle and was removed')).toBeTruthy();
     expect(screen.getByText('Row 4: more than 20 tags, the extra ones were skipped')).toBeTruthy();
+  });
+
+  it('words the whole dialog, confirmation, toast and undo label in English', async () => {
+    const { toaster, stack } = setup('en');
+    await screen.findByText('Current board: “我的看板”');
+    expect(screen.getByRole('dialog', { name: 'Import / Export' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export this board' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import file…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export all data' })).toBeTruthy();
+    chooseFile('[]');
+    expect(
+      await screen.findByText('Importing replaces the current tasks in “我的看板” (other boards are not affected). You can undo with ⌘Z.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Import$/ }));
+    await waitFor(() => expect(toaster.get()?.text).toBe('Imported 2 tasks'));
+    expect(stack.peek()?.label).toBe('Import “我的看板”');
+  });
+
+  it('en: a file that is not JSON toasts in English; nothing is sent', async () => {
+    const { toaster } = setup('en');
+    await screen.findByText('Current board: “我的看板”');
+    chooseFile('not json');
+    await waitFor(() => expect(toaster.get()?.text).toBe('This is not a valid JSON file'));
   });
 
   it('toasts the dictionary text for the 413 code and records no undo command', async () => {

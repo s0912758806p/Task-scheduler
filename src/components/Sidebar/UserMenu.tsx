@@ -1,19 +1,27 @@
 'use client';
 // Sidebar footer user button (avatar + name). Its popup shows the email as a plain header in
 // --text-2 (not a disabled menu item: AntD's disabled grey fails the 4.5:1 contrast rule) above the
-// 登出 item, which signs out via Better Auth and does a full navigation to /login (drops this
-// user's cached data). A one-click trial account (isAnonymous) shows 「試用帳號 · 24 小時後刪除」
-// instead of its placeholder email, and its item is 「結束試用」: it deletes the guest account and
-// its data (GuestBanner's endTrial) before going to /login. Real accounts also get 「刪除帳號…」
-// (danger), which opens DeleteAccountDialog. Everyone gets 「隱私權說明」, a link to /privacy.
+// items. All texts come from the dictionary (`userMenu`, `common`):
+// - Privacy: a link to /privacy (everyone).
+// - Language: a submenu with each language in its own name (LANGUAGE_NAMES), the current one
+//   checked; choosing one calls useSetLocale().
+// - Sign out: signs out via Better Auth and does a full navigation to /login (drops this user's
+//   cached data).
+// - A one-click trial account (isAnonymous) shows t.common.guestName as its name (the DB keeps 訪客)
+//   and the trial note instead of its placeholder email; its item is "End trial": it deletes the
+//   guest account and its data (GuestBanner's endTrial) before going to /login.
+// - Real accounts also get "Delete account…" (danger), which opens DeleteAccountDialog.
 // The avatar is aria-hidden, so the button's visible text is just the name, matching the start of
-// its aria-label 「<name> 的帳號選單」.
+// its aria-label (`userMenu.accountMenu(name)`).
 import { Avatar, Dropdown, type MenuProps } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';
 import { signOut } from '@/client/authClient';
 import { endTrial } from '@/components/GuestBanner/GuestBanner';
-import { IconLock, IconLogout, IconTrash } from '@/components/icons';
+import { useLocale, useSetLocale, useT } from '@/client/i18n';
+import { IconCheck, IconGlobe, IconLock, IconLogout, IconTrash } from '@/components/icons';
+import { LOCALES, type Locale } from '@/lib/i18n/locale';
+import { LANGUAGE_NAMES } from '@/lib/i18n/messages';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import styles from './Sidebar.module.scss';
 
@@ -26,16 +34,30 @@ export interface SidebarUser {
 }
 
 export function UserMenu({ user }: { user: SidebarUser }) {
-  const label = user.name || user.email;
+  const { userMenu: t, common } = useT();
+  const locale = useLocale();
+  const setLocale = useSetLocale();
   const guest = Boolean(user.isAnonymous);
+  const label = guest ? common.guestName : user.name || user.email;
   const [deleting, setDeleting] = useState(false);
   const items: MenuProps['items'] = [
-    { key: 'privacy', label: <Link href="/privacy">隱私權說明</Link>, icon: <IconLock /> },
-    { key: 'logout', label: guest ? '結束試用' : '登出', icon: <IconLogout /> },
-    ...(guest ? [] : [{ key: 'delete', label: '刪除帳號…', icon: <IconTrash />, danger: true }]),
+    { key: 'privacy', label: <Link href="/privacy">{t.privacy}</Link>, icon: <IconLock /> },
+    {
+      key: 'language',
+      label: t.language,
+      icon: <IconGlobe />,
+      children: LOCALES.map((l) => ({
+        key: `lang-${l}`,
+        label: LANGUAGE_NAMES[l],
+        icon: l === locale ? <IconCheck /> : <span style={{ width: 16 }} />,
+      })),
+    },
+    { key: 'logout', label: guest ? t.endTrial : t.signOut, icon: <IconLogout /> },
+    ...(guest ? [] : [{ key: 'delete', label: t.deleteAccount, icon: <IconTrash />, danger: true }]),
   ];
 
   const onClick: MenuProps['onClick'] = async ({ key }) => {
+    if (key.startsWith('lang-')) return setLocale(key.slice('lang-'.length) as Locale);
     if (key === 'delete') return setDeleting(true);
     if (key !== 'logout') return;
     if (guest) return endTrial('/login');
@@ -48,17 +70,17 @@ export function UserMenu({ user }: { user: SidebarUser }) {
   return (
     <>
       <Dropdown
-        menu={{ items, onClick }}
+        menu={{ items, onClick, selectedKeys: [`lang-${locale}`], triggerSubMenuAction: 'click' }}
         trigger={['click']}
         placement="topLeft"
         popupRender={(menu) => (
           <div className={styles.userPopup}>
-            <div className={styles.userEmail}>{guest ? '試用帳號 · 24 小時後刪除' : user.email}</div>
+            <div className={styles.userEmail}>{guest ? t.trialNote : user.email}</div>
             {menu}
           </div>
         )}
       >
-        <button type="button" className={styles.item} aria-label={`${label} 的帳號選單`}>
+        <button type="button" className={styles.item} aria-label={t.accountMenu(label)}>
           <Avatar size={22} src={user.image ?? undefined} className={styles.avatar} aria-hidden>
             {label.slice(0, 1).toUpperCase()}
           </Avatar>

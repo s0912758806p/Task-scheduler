@@ -1,12 +1,14 @@
 'use client';
-// 刪除帳號 dialog, opened from the sidebar user menu (never for a trial account: that one has
-// 「結束試用」). It says everything goes at once and for good, links 「先下載全部資料」 to
+// Delete-account dialog (texts: dictionary `deleteAccount`), opened from the sidebar user menu
+// (never for a trial account: that one has "End trial"). It says everything goes at once and for
+// good, links "Download all my data first" to
 // GET /api/export (a plain download link), and asks for a confirmation that depends on the account:
-// - with a password (a 'credential' account in listAccounts()): 「輸入密碼確認」, sent as
+// - with a password (a 'credential' account in listAccounts()): a password field, sent as
 //   deleteUser({ password }) — the server refuses to delete such an account without it;
-// - GitHub/Google only: type 「刪除」 (「輸入「刪除」確認」), sent as deleteUser({}) — the server
+// - GitHub/Google only: type the confirmation word (`deleteAccount.confirmWord`: 刪除 in zh-TW,
+//   delete in en; compared trimmed and case-insensitively), sent as deleteUser({}) — the server
 //   then needs a session under a day old (SESSION_EXPIRED otherwise).
-// 永久刪除帳號 stays disabled until the confirmation is filled in. Success → full navigation to
+// The final button stays disabled until the confirmation is filled in. Success → full navigation to
 // /login (the session is gone); a refusal shows deleteErrorMessage() (dictionary text, `deleteAccount.errors`) under the field. If the
 // account list cannot be loaded the dialog says so and cannot delete.
 import { Input, Modal } from 'antd';
@@ -16,8 +18,6 @@ import { useT } from '@/client/i18n';
 import { hardNavigate } from '@/client/navigate';
 import type { Messages } from '@/lib/i18n/messages';
 import styles from './DeleteAccountDialog.module.scss';
-
-const CONFIRM_WORD = '刪除';
 
 /** Message for a refused /delete-user call. */
 export function deleteErrorMessage(
@@ -57,7 +57,7 @@ export function DeleteAccountDialog({ open, onClose }: { open: boolean; onClose:
     };
   }, [open]);
 
-  const ready = mode === 'password' ? value.length > 0 : mode === 'word' && value.trim() === CONFIRM_WORD;
+  const ready = mode === 'password' ? value.length > 0 : mode === 'word' && value.trim().toLowerCase() === t.deleteAccount.confirmWord;
 
   async function submit() {
     if (!ready || busy) return;
@@ -77,27 +77,28 @@ export function DeleteAccountDialog({ open, onClose }: { open: boolean; onClose:
     }
   }
 
-  const label = mode === 'password' ? '輸入密碼確認' : `輸入「${CONFIRM_WORD}」確認`;
+  const label =
+    mode === 'password' ? t.deleteAccount.confirmPassword : t.deleteAccount.confirmWordLabel(t.deleteAccount.confirmWord);
 
   return (
     <Modal
       open={open}
-      title="刪除帳號"
+      title={t.deleteAccount.title}
       onCancel={onClose}
-      okText="永久刪除帳號"
-      cancelText="取消"
+      okText={t.deleteAccount.ok}
+      cancelText={t.common.cancel}
       okButtonProps={{ danger: true, disabled: !ready, loading: busy }}
       onOk={() => void submit()}
       destroyOnHidden
     >
-      <p className={styles.text}>刪除後，你的帳號、所有看板與任務都會立即永久刪除，無法復原。</p>
+      <p className={styles.text}>{t.deleteAccount.body}</p>
       <p className={styles.text}>
         <a href="/api/export" download>
-          先下載全部資料
+          {t.deleteAccount.download}
         </a>
-        ，之後可以匯入到新帳號的看板。
+        {t.deleteAccount.afterDownload}
       </p>
-      {mode === 'unavailable' && <p className={styles.error}>無法載入帳號資訊，請稍後再試</p>}
+      {mode === 'unavailable' && <p className={styles.error}>{t.deleteAccount.unavailable}</p>}
       {(mode === 'password' || mode === 'word') && (
         <label className={styles.field}>
           <span className={styles.label}>{label}</span>

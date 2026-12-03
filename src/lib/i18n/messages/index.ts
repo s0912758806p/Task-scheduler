@@ -17,3 +17,9 @@ export { zhTW, en };
 export function getMessages(l: Locale): Messages {
   return l === 'en' ? en : zhTW;
 }
+
+/** Each language in its own name, for the language picker (taken from the dictionaries). */
+export const LANGUAGE_NAMES: Record<Locale, string> = {
+  'zh-TW': zhTW.common.languageName,
+  en: en.common.languageName,
+};
