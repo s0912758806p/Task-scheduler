@@ -1,5 +1,6 @@
 'use client';
 // Board top bar (spec §9 「頂列」). Left: board name (h1) and 「N 項任務 · M 項進行中」.
+// All texts come from the dictionary (`topBar`, `status`; zh quoted here).
 // Right, normal mode: 篩選 (AntD Popover with FilterPanel; open state = uiSlice.filterOpen, so the
 // `/` shortcut can open it with setFilterOpen(true) — the popover is destroyed on hide and its
 // search input [data-search-input] autofocuses on every open; the button shows how many popover
@@ -11,7 +12,7 @@
 // Batch mode: 「已選 N 筆」 + 移至待處理 / 移至進行中 / 移至已完成 / 刪除 (disabled with nothing
 // selected; onBatchMove / onBatchDelete) + 取消 (toggleBatch, which clears the selection).
 import { Dropdown, Popover } from 'antd';
-import { STATUS_LABEL } from '@/client/commands';
+import { useT } from '@/client/i18n';
 import { useAppDispatch, useAppSelector } from '@/client/store';
 import { setFilterOpen, setPaletteOpen, setSidebarOpen, setSort, toggleBatch } from '@/client/uiSlice';
 import { MOBILE_QUERY, useMediaQuery } from '@/client/useMediaQuery';
@@ -34,10 +35,16 @@ export interface TopBarProps {
   onBatchDelete: () => void;
 }
 
-const SORT_LABEL: Record<SortKey, string> = { manual: '手動', priority: '優先級', dueDate: '截止日' };
+const SORT_KEYS: SortKey[] = ['manual', 'priority', 'dueDate'];
 const STATUSES: TaskStatus[] = ['todo', 'in-progress', 'done'];
 
 export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchMove, onBatchDelete }: TopBarProps) {
+  const t = useT();
+  const sortLabel: Record<SortKey, string> = {
+    manual: t.topBar.sortManual,
+    priority: t.topBar.sortPriority,
+    dueDate: t.topBar.sortDueDate,
+  };
   const dispatch = useAppDispatch();
   const filters = useAppSelector((s) => s.ui.filters);
   const sort = useAppSelector((s) => s.ui.sort);
@@ -53,7 +60,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
       <button
         type="button"
         className={className}
-        aria-label="復原（⌘Z）"
+        aria-label={t.topBar.undoAria}
         disabled={!canUndo}
         onClick={() => void undo()}
       >
@@ -62,7 +69,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
       <button
         type="button"
         className={className}
-        aria-label="重做（⌘⇧Z）"
+        aria-label={t.topBar.redoAria}
         disabled={!canRedo}
         onClick={() => void redo()}
       >
@@ -78,7 +85,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
           <button
             type="button"
             className={styles.barIcon}
-            aria-label="開啟側欄"
+            aria-label={t.topBar.openSidebar}
             onClick={() => dispatch(setSidebarOpen(true))}
           >
             <IconMenu size={20} />
@@ -87,7 +94,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
             <button
               type="button"
               className={styles.boardButton}
-              aria-label={`${boardName}，切換看板`}
+              aria-label={t.topBar.switchBoard(boardName)}
               onClick={() => dispatch(setSidebarOpen(true))}
             >
               <span className={styles.boardName}>{boardName}</span>
@@ -98,7 +105,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
           <button
             type="button"
             className={styles.barIcon}
-            aria-label="搜尋與指令"
+            aria-label={t.topBar.searchAndCommands}
             onClick={() => dispatch(setPaletteOpen(true))}
           >
             <IconSearch size={20} />
@@ -107,13 +114,13 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
       ) : (
         <div className={styles.heading}>
           <h1 className={styles.title}>{boardName}</h1>
-          <p className={styles.sub}>{`${total} 項任務 · ${inProgress} 項進行中`}</p>
+          <p className={styles.sub}>{t.topBar.counts(total, inProgress)}</p>
         </div>
       )}
 
       {batchMode ? (
-        <div className={styles.tools} role="toolbar" aria-label="批次操作">
-          <span className={styles.selected}>{`已選 ${selectedCount} 筆`}</span>
+        <div className={styles.tools} role="toolbar" aria-label={t.topBar.batchToolbar}>
+          <span className={styles.selected}>{t.topBar.selected(selectedCount)}</span>
           {STATUSES.map((status) => (
             <button
               key={status}
@@ -122,7 +129,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
               disabled={selectedCount === 0}
               onClick={() => onBatchMove(status)}
             >
-              {`移至${STATUS_LABEL[status]}`}
+              {t.topBar.moveTo(t.status[status])}
             </button>
           ))}
           <button
@@ -131,10 +138,10 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
             disabled={selectedCount === 0}
             onClick={onBatchDelete}
           >
-            刪除
+            {t.topBar.delete}
           </button>
           <button type="button" className={styles.button} onClick={() => dispatch(toggleBatch())}>
-            取消
+            {t.topBar.cancel}
           </button>
         </div>
       ) : (
@@ -149,14 +156,14 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
           >
             <button type="button" className={styles.button} aria-expanded={filterOpen}>
               <IconFilter size={15} />
-              篩選
+              {t.topBar.filter}
               {activeFilters > 0 && <span className={styles.badge}>{activeFilters}</span>}
             </button>
           </Popover>
           <Dropdown
             trigger={['click']}
             menu={{
-              items: (Object.keys(SORT_LABEL) as SortKey[]).map((key) => ({ key, label: SORT_LABEL[key] })),
+              items: SORT_KEYS.map((key) => ({ key, label: sortLabel[key] })),
               selectable: true,
               selectedKeys: [sort],
               onClick: ({ key }) => dispatch(setSort(key as SortKey)),
@@ -164,12 +171,12 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
           >
             <button type="button" className={styles.button}>
               <IconSort size={15} />
-              {`排序：${SORT_LABEL[sort]}`}
+              {t.topBar.sortBy(sortLabel[sort])}
             </button>
           </Dropdown>
           <button type="button" className={styles.button} onClick={() => dispatch(toggleBatch())}>
             <IconSelect size={15} />
-            選取
+            {t.topBar.select}
           </button>
           {!mobile && (
             <>
@@ -177,7 +184,7 @@ export function TopBar({ boardName, total, inProgress, tags, onNewTask, onBatchM
               {undoRedo(styles.iconButton, 15)}
               <button type="button" className={styles.primary} onClick={onNewTask}>
                 <IconPlus size={15} />
-                新增任務
+                {t.topBar.newTask}
                 <kbd className={styles.kbd}>N</kbd>
               </button>
             </>

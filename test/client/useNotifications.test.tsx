@@ -5,7 +5,9 @@ import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/client/api';
 import { makeStore } from '@/client/store';
-import { zhTW } from '@/lib/i18n/messages';
+import { I18nProvider } from '@/client/i18n';
+import type { Locale } from '@/lib/i18n/locale';
+import { en, zhTW } from '@/lib/i18n/messages';
 import { useNotifications } from '@/client/useNotifications';
 import { addDays, todayISO } from '@/lib/dates';
 import type { Task } from '@/lib/types';
@@ -75,10 +77,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function setup() {
-  const store = makeStore({ toast: vi.fn(), t: () => zhTW });
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+async function setup(locale?: Locale) {
+  const store = makeStore({ toast: vi.fn(), t: () => (locale === 'en' ? en : zhTW) });
   await store.dispatch(api.endpoints.getTasks.initiate());
-  const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+  const wrapper = ({ children }: { children: ReactNode }) => {
+    const tree = <Provider store={store}>{children}</Provider>;
+    return locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree;
+  };
   return renderHook(() => useNotifications(), { wrapper });
 }
 
@@ -95,6 +102,20 @@ describe('useNotifications', () => {
     expect(requestPermission).toHaveBeenCalledTimes(1);
     expect(result.current.permission).toBe('granted');
     expect(sent.map((n) => n.title).sort()).toEqual(['任務即將到期', '任務即將到期', '任務已逾期']);
+  });
+
+  it('in English: titles and bodies are English', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    permission = 'granted';
+    await setup('en');
+    expect(sent.find((n) => n.options?.tag === 'late')).toEqual({
+      title: 'Task overdue',
+      options: { body: '“任務 late” is past its due date', tag: 'late' },
+    });
+    expect(sent.find((n) => n.options?.tag === 'soon')).toEqual({
+      title: 'Task due soon',
+      options: { body: '“任務 soon” is due within 24 hours', tag: 'soon' },
+    });
   });
 
   it('notifies overdue and due-soon tasks with tag = id, no icon, and never twice', async () => {

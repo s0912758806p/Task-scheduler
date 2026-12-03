@@ -19,13 +19,15 @@
 //   success the URL becomes `?task=<new id>`.
 // - Esc closes when pressed inside the panel (its inputs too) or outside any input elsewhere on the
 //   page — not from another input (QuickAdd, rename) or while closing a Select/DatePicker dropdown.
+// All texts come from the dictionary (useT: `detail`, `status`; the zh wording is quoted above).
 // Server refusals (409 DEPENDENCY_CYCLE, 400, …) are toasted by the API layer, which also rolls the
 // optimistic change back, so the controls revert to the cached values on their own.
 import { ConfigProvider, Input, Tooltip } from 'antd';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useGetTasksQuery } from '@/client/api';
-import { STATUS_LABEL, useTaskCommands } from '@/client/commands';
+import { useTaskCommands } from '@/client/commands';
+import { useT } from '@/client/i18n';
 import { IconClose, IconTrash } from '@/components/icons';
 import { isImeEnter } from '@/lib/ime';
 import { indexById, openBlockers } from '@/lib/taskQueries';
@@ -40,7 +42,6 @@ import styles from './TaskDetailPanel.module.scss';
 export const NEW_TASK = 'new';
 
 const STATUSES: TaskStatus[] = ['todo', 'in-progress', 'done'];
-const TITLE_REQUIRED = '請輸入任務名稱';
 /** Spec §9: inputs inside the panel have radius 10. */
 const PANEL_THEME = { token: { borderRadius: 10 } };
 
@@ -53,13 +54,14 @@ export interface TaskDetailPanelProps {
 }
 
 export function TaskDetailPanel({ taskId, boardId, onClose }: TaskDetailPanelProps) {
+  const t = useT();
   const { data: list } = useGetTasksQuery();
   const rootRef = useRef<HTMLDivElement>(null);
   const setPopupOpen = useEscapeToClose(onClose, rootRef);
 
   let body: ReactNode;
   if (!list) {
-    body = <div className={styles.loading} aria-busy="true" aria-label="載入中" />;
+    body = <div className={styles.loading} aria-busy="true" aria-label={t.detail.loading} />;
   } else if (taskId === NEW_TASK) {
     body = <CreateTask boardId={boardId} list={list} onClose={onClose} onPopupChange={setPopupOpen} />;
   } else {
@@ -68,9 +70,9 @@ export function TaskDetailPanel({ taskId, boardId, onClose }: TaskDetailPanelPro
       <EditTask task={task} list={list} onClose={onClose} onPopupChange={setPopupOpen} />
     ) : (
       <div className={styles.notFound}>
-        <p className={styles.notFoundText}>找不到這筆任務</p>
+        <p className={styles.notFoundText}>{t.detail.notFound}</p>
         <button type="button" className={styles.button} onClick={onClose}>
-          關閉
+          {t.detail.close}
         </button>
       </div>
     );
@@ -90,6 +92,7 @@ interface ModeProps {
 }
 
 function EditTask({ task, list, onClose, onPopupChange }: ModeProps & { task: Task }) {
+  const t = useT();
   const cmds = useTaskCommands();
   const byId = useMemo(() => indexById(list), [list]);
   const boardTasks = useMemo(() => list.filter((t) => t.boardId === task.boardId), [list, task.boardId]);
@@ -112,7 +115,7 @@ function EditTask({ task, list, onClose, onPopupChange }: ModeProps & { task: Ta
 
   return (
     <PanelLayout
-      label="任務詳情"
+      label={t.detail.editLabel}
       status={task.status}
       blockers={openBlockers(task, byId)}
       onStatus={(status) => {
@@ -128,7 +131,7 @@ function EditTask({ task, list, onClose, onPopupChange }: ModeProps & { task: Ta
           }}
         >
           <IconTrash size={15} />
-          刪除
+          {t.detail.delete}
         </button>
       }
       onClose={onClose}
@@ -193,6 +196,7 @@ const EMPTY_DRAFT: Draft = {
 };
 
 function CreateTask({ boardId, list, onClose, onPopupChange }: ModeProps & { boardId: string | null }) {
+  const t = useT();
   const router = useRouter();
   const cmds = useTaskCommands();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
@@ -239,7 +243,7 @@ function CreateTask({ boardId, list, onClose, onPopupChange }: ModeProps & { boa
 
   return (
     <PanelLayout
-      label="新增任務"
+      label={t.detail.newLabel}
       status={draft.status}
       blockers={blockers}
       onStatus={(status) => set({ status })}
@@ -264,7 +268,7 @@ function CreateTask({ boardId, list, onClose, onPopupChange }: ModeProps & { boa
           disabled={saving || !boardId}
           onClick={() => void submit()}
         >
-          建立
+          {t.detail.create}
         </button>
       }
     >
@@ -300,11 +304,12 @@ interface PanelLayoutProps {
 }
 
 function PanelLayout(props: PanelLayoutProps) {
-  const waiting = `等待前置任務：${props.blockers.map((b) => b.title).join('、')}`;
+  const t = useT();
+  const waiting = t.detail.waitingFor(props.blockers.map((b) => b.title).join(t.detail.listSeparator));
   return (
     <section className={styles.panel} aria-label={props.label} onKeyDown={props.onKeyDown}>
       <header className={styles.header}>
-        <div role="group" aria-label="狀態" className={styles.segmented}>
+        <div role="group" aria-label={t.detail.statusGroup} className={styles.segmented}>
           {STATUSES.map((s) => {
             const locked = s !== 'todo' && props.blockers.length > 0;
             // The wrapper takes the hover: a disabled button fires no mouse events.
@@ -318,7 +323,7 @@ function PanelLayout(props: PanelLayoutProps) {
                     disabled={locked}
                     onClick={() => props.onStatus(s)}
                   >
-                    {STATUS_LABEL[s]}
+                    {t.status[s]}
                   </button>
                 </span>
               </Tooltip>
@@ -327,7 +332,7 @@ function PanelLayout(props: PanelLayoutProps) {
         </div>
         <span className={styles.spacer} />
         {props.actions}
-        <button type="button" className={styles.iconButton} aria-label="關閉" onClick={props.onClose}>
+        <button type="button" className={styles.iconButton} aria-label={t.detail.close} onClick={props.onClose}>
           <IconClose size={16} />
         </button>
       </header>
@@ -349,15 +354,16 @@ interface TextInputProps {
 function TitleInput(
   props: TextInputProps & { error: boolean; autoFocus?: boolean; onEnter: (el: HTMLTextAreaElement) => void },
 ) {
+  const t = useT();
   return (
     <div className={styles.titleBlock}>
       <Input.TextArea
         className={styles.title}
         variant="borderless"
         autoSize
-        aria-label="任務名稱"
+        aria-label={t.detail.titleLabel}
         aria-invalid={props.error}
-        placeholder="任務名稱"
+        placeholder={t.detail.titleLabel}
         maxLength={TITLE_MAX}
         autoFocus={props.autoFocus}
         value={props.value}
@@ -373,7 +379,7 @@ function TitleInput(
       />
       {props.error && (
         <p className={styles.error} role="alert">
-          {TITLE_REQUIRED}
+          {t.detail.titleRequired}
         </p>
       )}
     </div>
@@ -381,13 +387,14 @@ function TitleInput(
 }
 
 function DescriptionInput(props: TextInputProps) {
+  const t = useT();
   return (
     <Input.TextArea
       className={styles.description}
       variant="filled"
       autoSize={{ minRows: 3, maxRows: 12 }}
-      aria-label="描述"
-      placeholder="新增描述…"
+      aria-label={t.detail.descriptionLabel}
+      placeholder={t.detail.descriptionPlaceholder}
       maxLength={DESCRIPTION_MAX}
       value={props.value}
       onChange={(e) => props.onChange(e.target.value)}

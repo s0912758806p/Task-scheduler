@@ -10,9 +10,11 @@ import { I18nProvider } from '@/client/i18n';
 import type { Locale } from '@/lib/i18n/locale';
 import { en, zhTW } from '@/lib/i18n/messages';
 import { createToaster, createUndoStack, UndoProvider, useUndo } from '@/client/undo';
-import { SAMPLE_TASKS } from '@/lib/sampleTasks';
+import { sampleTasks } from '@/lib/sampleTasks';
 import type { Task } from '@/lib/types';
 import { installFetch, jsonResponse, route } from '../helpers/fetch';
+
+const SAMPLE_TASKS = sampleTasks('zh-TW');
 
 const BOARD = 'board-1';
 
@@ -270,7 +272,7 @@ describe('useTaskCommands', () => {
     it('move to another column: toast, then undo toast and label are English', async () => {
       const { hook, toaster } = await setup('en');
       await act(() => hook.result.current.cmds.move(tasks[1], 'in-progress', 512, null));
-      expect(toaster.get()?.text).toBe('Moved to 進行中: “任務 b”'); // column label is STATUS_LABEL until Task 8
+      expect(toaster.get()?.text).toBe('Moved to In progress: “任務 b”');
       await act(() => hook.result.current.undo.undo());
       expect(toaster.get()?.text).toBe('Undone: Move “任務 b”');
     });
@@ -292,6 +294,20 @@ describe('useTaskCommands', () => {
       expect(toaster.get()?.text).toBe('Deleted “任務 a”');
       await act(() => hook.result.current.undo.undo());
       expect(toaster.get()?.text).toBe('Undone: Delete “任務 a”');
+    });
+
+    it('loadSamples creates the English samples, toasts in English and undoes with an English label', async () => {
+      const { hook, toaster } = await setup('en');
+      await act(async () => {
+        await hook.result.current.cmds.loadSamples(BOARD);
+      });
+      const posts = sent.filter((s) => s.route === 'POST /api/tasks').map((s) => s.body as Task);
+      expect(posts).toHaveLength(SAMPLE_TASKS.length);
+      expect(posts.every((p) => !/[一-鿿]/.test(p.title))).toBe(true);
+      expect(toaster.get()?.text).toBe(`Loaded ${SAMPLE_TASKS.length} sample tasks`);
+      batchReply = { updated: posts.map((p) => p.id), skipped: [] };
+      await act(() => hook.result.current.undo.undo());
+      expect(toaster.get()?.text).toBe('Undone: Load sample tasks');
     });
 
     it('create label', async () => {

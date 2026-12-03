@@ -1,6 +1,8 @@
 import { addDays } from '@/lib/dates';
-import { SAMPLE_TASKS } from '@/lib/sampleTasks';
+import { sampleTasks } from '@/lib/sampleTasks';
 import type { Task } from '@/lib/types';
+
+const SAMPLE_TASKS = sampleTasks('zh-TW');
 
 export const TODAY = '2026-11-23';
 export const BOARD_ID = 'board-main';

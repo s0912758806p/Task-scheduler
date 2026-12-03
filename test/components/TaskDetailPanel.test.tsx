@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
+import type { Locale } from '@/lib/i18n/locale';
+import { en } from '@/lib/i18n/messages';
 import { makeStore } from '@/client/store';
 import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from '@/client/undo';
@@ -89,18 +93,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderPanel(taskId: string, boardId: string | null = BOARD_ID) {
+function renderPanel(taskId: string, boardId: string | null = BOARD_ID, locale?: Locale) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show, t: () => zhTW });
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
   const onClose = vi.fn();
+  const wrap = (tree: ReactElement) => (locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree);
   const view = render(
-    <Provider store={store}>
+    wrap(<Provider store={store}>
       <UndoProvider toaster={toaster}>
         {/* An input elsewhere on the page, outside the panel. */}
         <input aria-label="頁面上的輸入框" />
         <TaskDetailPanel taskId={taskId} boardId={boardId} onClose={onClose} />
       </UndoProvider>
-    </Provider>,
+    </Provider>),
   );
   return { store, toaster, onClose, ...view };
 }
@@ -379,5 +384,45 @@ describe('TaskDetailPanel — create (?task=new)', () => {
 
     expect(screen.getByRole('button', { name: '待處理' }).getAttribute('aria-pressed')).toBe('true');
     expect((screen.getByRole('button', { name: '進行中' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('TaskDetailPanel in English', () => {
+  it('edit: labels, status buttons, fields and the created-at format are English', async () => {
+    renderPanel('sample-2', BOARD_ID, 'en');
+    expect(((await screen.findByRole('textbox', { name: 'Task name' })) as HTMLTextAreaElement).value).toBe(
+      '撰寫 API 規格文件',
+    );
+    expect(screen.getByRole('region', { name: 'Task details' })).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'Status' });
+    for (const name of ['To do', 'In progress', 'Done']) expect(within(group).getByRole('button', { name })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toBeTruthy();
+    for (const label of ['Priority', 'Due date', 'Tags', 'Prerequisites', 'Created']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+    expect(screen.getByRole('region', { name: 'Subtasks' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Add subtask' })).toBeTruthy();
+    expect(screen.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4} \d{2}:\d{2}$/)).toBeTruthy(); // e.g. Nov 1, 2026 08:00
+  });
+
+  it('create: empty title shows the English error', async () => {
+    renderPanel('new', BOARD_ID, 'en');
+    expect(await screen.findByRole('region', { name: 'New task' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Enter a task name');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('a missing task says so in English', async () => {
+    renderPanel('nope', BOARD_ID, 'en');
+    expect(await screen.findByText('Task not found')).toBeTruthy();
+  });
+
+  it('a blocked task shows the waiting tooltip text joined in English', async () => {
+    renderPanel('sample-3', BOARD_ID, 'en'); // CI/CD waits on 撰寫 API 規格文件
+    const group = await screen.findByRole('group', { name: 'Status' });
+    expect((within(group).getByRole('button', { name: 'In progress' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

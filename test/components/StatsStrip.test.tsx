@@ -5,8 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/client/store';
 import { zhTW } from '@/lib/i18n/messages';
 import { setChip, setFilters } from '@/client/uiSlice';
+import { I18nProvider } from '@/client/i18n';
+import { en } from '@/lib/i18n/messages';
 import { StatsStrip } from '@/components/StatsStrip/StatsStrip';
 import { sampleTasksAsTasks, TODAY } from '../fixtures/tasks';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 afterEach(cleanup);
 
@@ -61,5 +65,23 @@ describe('StatsStrip', () => {
 
     expect(store.getState().ui.filters.search).toBe('');
     expect(screen.queryByRole('button', { name: '清除篩選' })).toBeNull();
+  });
+
+  it('in English: ring, chips and hint', () => {
+    const store = makeStore({ toast: vi.fn(), t: () => en });
+    render(
+      <Provider store={store}>
+        <I18nProvider locale="en">
+          <StatsStrip tasks={sampleTasksAsTasks()} today={TODAY} />
+        </I18nProvider>
+      </Provider>,
+    );
+    expect(screen.getByRole('img', { name: 'Completion 27%' })).toBeTruthy();
+    expect(screen.getByText('27% done')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Overdue 2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Due today 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Urgent 3' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Blocked 1' })).toBeTruthy();
+    expect(screen.getByText('Drag cards between columns · Click a card for details')).toBeTruthy();
   });
 });

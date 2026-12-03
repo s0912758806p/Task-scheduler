@@ -9,7 +9,7 @@
 //   preceded it before the move (null → top), so the server renumbers and the order comes back
 //   even if numeric positions went stale. Leaving todo while blocked is refused up front with a
 //   toast. Toasts: → done `commands.completedToast` (zh 「已完成「…」」); other status changes
-//   `commands.movedToToast(column, title)` (zh 「已移到<欄>：「…」」, column = STATUS_LABEL for now).
+//   `commands.movedToToast(column, title)` (zh 「已移到<欄>：「…」」, column = `status` dictionary entry).
 //   Title and description callers debounce 600 ms themselves.
 // - move(task, status, position, insertAfterId): update() with the drop target (`position` null →
 //   the server renumbers and inserts after `insertAfterId`).
@@ -20,16 +20,16 @@
 //   `deletedManyToast(N)` (zh 「已刪除 N 筆」), where N
 //   counts only tasks whose status actually changed (the server also lists tasks that were already
 //   in the target status as updated); nothing moved and nothing skipped → `nothingToMove`.
-//   All command texts (undo labels and toasts) come from the dictionary section `commands` in the
-//   current locale (useT); STATUS_LABEL and loadSamples' texts are still zh-only (Task 8).
-// - loadSamples(boardId): creates SAMPLE_TASKS (dates relative to today, dependsOn mapped by title to
+//   All command texts (undo labels and toasts, loadSamples' included) come from the dictionary
+//   section `commands` in the current locale (useT); column names from `status`.
+// - loadSamples(boardId): creates sampleTasks(locale) — the sample set in the current UI language (dates relative to today, dependsOn mapped by title to
 //   the newly created ids; a prerequisite is always created before its dependents). They go AFTER the
 //   board's existing tasks: each column continues from its current max position. One undo command:
 //   undo = batch delete them; redo = batch restore.
 import { useMemo } from 'react';
 import { addDays, todayISO } from '@/lib/dates';
 import { POSITION_STEP } from '@/lib/position';
-import { SAMPLE_TASKS, type SampleTask } from '@/lib/sampleTasks';
+import { sampleTasks, type SampleTask } from '@/lib/sampleTasks';
 import { columnTasks, indexById, openBlockers } from '@/lib/taskQueries';
 import type { Task, TaskStatus } from '@/lib/types';
 import {
@@ -42,15 +42,9 @@ import {
   type CreateTaskArg,
   type TaskPatch,
 } from './api';
-import { useT } from './i18n';
+import { useLocale, useT } from './i18n';
 import { useAppStore } from './store';
 import { useUndo } from './undo';
-
-export const STATUS_LABEL: Record<TaskStatus, string> = {
-  todo: '待處理',
-  'in-progress': '進行中',
-  done: '已完成',
-};
 
 export type NewTaskInput = Omit<CreateTaskArg, 'id'> & { id?: string };
 
@@ -68,7 +62,9 @@ function prevInColumn(task: Task, list: Task[]): string | null {
 
 export function useTaskCommands() {
   const store = useAppStore();
-  const msg = useT().commands;
+  const t = useT();
+  const msg = t.commands;
+  const locale = useLocale();
   const [createTask] = useCreateTaskMutation();
   const [updateTask] = useUpdateTaskMutation();
   const [deleteTask] = useDeleteTaskMutation();
@@ -163,7 +159,7 @@ export function useTaskCommands() {
         showToast(
           patch.status === 'done'
             ? msg.completedToast(saved.title)
-            : msg.movedToToast(STATUS_LABEL[patch.status!], saved.title),
+            : msg.movedToToast(t.status[patch.status!], saved.title),
           true,
         );
       }
@@ -267,19 +263,20 @@ export function useTaskCommands() {
       }
       // Prerequisites first (the API rejects an unknown dependsOn id); a sample that waits on a
       // later one is simply created after it. Column positions still follow the list order.
+      const samples = sampleTasks(locale);
       const order: SampleTask[] = [];
       const visit = (s: SampleTask, seen: Set<string>) => {
         if (order.includes(s) || seen.has(s.title)) return;
         seen.add(s.title);
         for (const dep of s.dependsOnTitles ?? []) {
-          const d = SAMPLE_TASKS.find((x) => x.title === dep);
+          const d = samples.find((x) => x.title === dep);
           if (d) visit(d, seen);
         }
         order.push(s);
       };
-      for (const s of SAMPLE_TASKS) visit(s, new Set());
+      for (const s of samples) visit(s, new Set());
       const position = new Map<SampleTask, number>();
-      for (const s of SAMPLE_TASKS) {
+      for (const s of samples) {
         position.set(s, next[s.status] ?? 0);
         next[s.status] = (next[s.status] ?? 0) + POSITION_STEP;
       }
@@ -308,15 +305,15 @@ export function useTaskCommands() {
       }
       if (created.length > 0) {
         push({
-          label: '載入範例任務',
+          label: msg.loadSamplesLabel,
           undo: () => batch(created, 'delete'),
           redo: () => batch(created, 'restore'),
         });
-        showToast(`已載入 ${created.length} 筆範例任務`, true);
+        showToast(msg.samplesLoadedToast(created.length), true);
       }
       return created.length;
     }
 
     return { create, update, move, remove, batchMove, batchRemove, loadSamples };
-  }, [store, msg, createTask, updateTask, deleteTask, batchTasks, push, showToast]);
+  }, [store, msg, t, locale, createTask, updateTask, deleteTask, batchTasks, push, showToast]);
 }

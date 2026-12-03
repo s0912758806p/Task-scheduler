@@ -12,6 +12,8 @@
 //   todo, so its row shows a lock instead of the circle.
 // - Right column: 建議先處理 (pickSuggestion, button 「打開任務」), 看板進度 (done / total per board,
 //   non-deleted tasks), and 「過去 7 天完成」 (completedWithin).
+// - Every text comes from the dictionary (useT: `focus`, `status`, `priority`; the zh wording is quoted
+//   in this header), dates from lib/dates with useLocale (en date line: 「Thursday, December 3」).
 // - Loading → skeleton; a failed first load → 「無法載入資料，請重新整理頁面再試一次。」 (as BoardView).
 // - No tasks at all (spec 2026-12-03-showcase-batch1-design §2) → instead of the groups, a 「從這裡開始」
 //   guide explaining the page, with 「載入範例任務」 (loadSamples on the first board) and 「前往看板」.
@@ -24,9 +26,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGetBoardsQuery, useGetTasksQuery } from "@/client/api";
 import { useTaskCommands } from "@/client/commands";
+import { useLocale, useT } from "@/client/i18n";
 import { useToday } from "@/client/useToday";
 import { IconCheck, IconLock } from "@/components/icons";
 import { formatLongDate, relativeDue } from "@/lib/dates";
+import { priorityName } from "@/lib/i18n/messages";
 import {
   completedWithin,
   focusGroups,
@@ -37,9 +41,9 @@ import {
 import type { Task } from "@/lib/types";
 import styles from "./FocusView.module.scss";
 
-const PRIORITY_NAME = ["緊急", "高", "中", "低"];
-
 export function FocusView() {
+  const t = useT();
+  const locale = useLocale();
   const router = useRouter();
   const boardsQuery = useGetBoardsQuery();
   const tasksQuery = useGetTasksQuery();
@@ -105,7 +109,7 @@ export function FocusView() {
     // A failed background refetch keeps showing the cached data; only a first load can fail here.
     if (boardsQuery.isError || tasksQuery.isError) {
       return (
-        <p className={styles.message}>無法載入資料，請重新整理頁面再試一次。</p>
+        <p className={styles.message}>{t.focus.loadFailed}</p>
       );
     }
     return <FocusSkeleton />;
@@ -126,15 +130,12 @@ export function FocusView() {
     return (
       <div className={styles.page}>
         <header className={styles.header}>
-          <p className={styles.date}>{formatLongDate(today)}</p>
-          <h1 className={styles.heading}>從這裡開始</h1>
+          <p className={styles.date}>{formatLongDate(today, locale)}</p>
+          <h1 className={styles.heading}>{t.focus.startHeading}</h1>
         </header>
-        <section className={`${styles.card} ${styles.guide}`} aria-label="開始使用">
-          <h2 className={styles.guideTitle}>你還沒有任何任務</h2>
-          <p className={styles.guideText}>
-            {"今日焦點會把所有看板裡已逾期、今天到期、接下來 7 天到期，以及還在等前置任務的事情集中在這一頁。" +
-              "先載入一組範例任務看看，或到看板新增你自己的任務。"}
-          </p>
+        <section className={`${styles.card} ${styles.guide}`} aria-label={t.focus.guideLabel}>
+          <h2 className={styles.guideTitle}>{t.focus.guideTitle}</h2>
+          <p className={styles.guideText}>{t.focus.guideText}</p>
           <div className={styles.guideActions}>
             <button
               type="button"
@@ -142,11 +143,11 @@ export function FocusView() {
               disabled={seeding || !first}
               onClick={() => first && void loadSamples(first.id)}
             >
-              {seeding ? "正在載入範例…" : "載入範例任務"}
+              {seeding ? t.focus.seeding : t.focus.loadSamples}
             </button>
             {first && (
               <Link className={styles.secondary} href={`/b/${first.id}`}>
-                前往看板
+                {t.focus.goToBoard}
               </Link>
             )}
           </div>
@@ -175,7 +176,7 @@ export function FocusView() {
                 <span
                   className={styles.lock}
                   role="img"
-                  aria-label="等待前置任務"
+                  aria-label={t.focus.blocked}
                 >
                   <IconLock size={15} />
                 </span>
@@ -183,7 +184,7 @@ export function FocusView() {
                 <button
                   type="button"
                   className={styles.circle}
-                  aria-label={`標記完成：${task.title}`}
+                  aria-label={t.focus.complete(task.title)}
                   onClick={() => complete(task)}
                 >
                   <IconCheck size={12} />
@@ -191,7 +192,7 @@ export function FocusView() {
               )}
               <span
                 role="img"
-                aria-label={`優先級 ${PRIORITY_NAME[task.priority]}`}
+                aria-label={t.priority.label(priorityName(t, task.priority))}
                 className={`${styles.dot} ${styles[`p${task.priority}`]}`}
               />
               <button
@@ -202,7 +203,7 @@ export function FocusView() {
                 {task.title}
               </button>
               {task.status === "in-progress" && (
-                <span className={styles.progressMark}>進行中</span>
+                <span className={styles.progressMark}>{t.status["in-progress"]}</span>
               )}
               <span className={styles.board}>
                 {boardName.get(task.boardId) ?? ""}
@@ -217,7 +218,7 @@ export function FocusView() {
                         : styles.due
                   }
                 >
-                  {relativeDue(task.dueDate, today)}
+                  {relativeDue(task.dueDate, today, locale)}
                 </span>
               )}
             </li>
@@ -230,35 +231,35 @@ export function FocusView() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.date}>{formatLongDate(today)}</p>
-        <h1 className={styles.heading}>{`今天有 ${urgentCount} 件事需要你`}</h1>
+        <p className={styles.date}>{formatLongDate(today, locale)}</p>
+        <h1 className={styles.heading}>{t.focus.heading(urgentCount)}</h1>
         <p className={styles.subtitle}>
           {urgentCount === 0
-            ? "今天沒有到期或逾期的任務"
-            : `${groups.overdue.length} 件已逾期、${groups.today.length} 件今天到期 · 橫跨 ${boardCount} 個看板`}
+            ? t.focus.nothingDue
+            : t.focus.subtitle(groups.overdue.length, groups.today.length, boardCount)}
         </p>
       </header>
 
       <div className={styles.layout}>
         <div className={styles.groups}>
-          {section("已逾期", groups.overdue, "沒有逾期的任務，做得好。")}
-          {section("今天到期", groups.today, "今天沒有到期的任務。")}
-          {section("接下來 7 天", groups.week, "這週很清爽。")}
-          {section("等待前置任務", groups.blocked, "沒有被卡住的任務。")}
+          {section(t.focus.overdue, groups.overdue, t.focus.overdueEmpty)}
+          {section(t.focus.today, groups.today, t.focus.todayEmpty)}
+          {section(t.focus.week, groups.week, t.focus.weekEmpty)}
+          {section(t.focus.blocked, groups.blocked, t.focus.blockedEmpty)}
         </div>
 
-        <aside className={styles.side} aria-label="焦點摘要">
+        <aside className={styles.side} aria-label={t.focus.summary}>
           <section className={styles.card}>
-            <h2 className={styles.cardTitle}>建議先處理</h2>
+            <h2 className={styles.cardTitle}>{t.focus.suggestTitle}</h2>
             {suggestion ? (
               <>
                 <p className={styles.suggestTitle}>{suggestion.title}</p>
                 <p className={styles.suggestMeta}>
                   {[
                     boardName.get(suggestion.boardId),
-                    `優先級 ${PRIORITY_NAME[suggestion.priority]}`,
+                    t.priority.label(priorityName(t, suggestion.priority)),
                     suggestion.dueDate !== null
-                      ? relativeDue(suggestion.dueDate, today)
+                      ? relativeDue(suggestion.dueDate, today, locale)
                       : null,
                   ]
                     .filter(Boolean)
@@ -269,16 +270,16 @@ export function FocusView() {
                   className={styles.primary}
                   onClick={() => open(suggestion)}
                 >
-                  打開任務
+                  {t.focus.suggestOpen}
                 </button>
               </>
             ) : (
-              <p className={styles.empty}>目前沒有需要優先處理的任務。</p>
+              <p className={styles.empty}>{t.focus.suggestEmpty}</p>
             )}
           </section>
 
           <section className={styles.card}>
-            <h2 className={styles.cardTitle}>看板進度</h2>
+            <h2 className={styles.cardTitle}>{t.focus.progressTitle}</h2>
             <ul className={styles.progressList}>
               {progress.map(({ board, done, total }) => (
                 <li key={board.id} className={styles.progressItem}>
@@ -301,7 +302,7 @@ export function FocusView() {
 
           <section className={styles.card}>
             <p className={styles.bigNumber}>{doneWeek}</p>
-            <p className={styles.bigLabel}>件任務在過去 7 天內完成</p>
+            <p className={styles.bigLabel}>{doneWeek === 1 ? t.focus.doneInWeekOne : t.focus.doneInWeek}</p>
           </section>
         </aside>
       </div>
@@ -310,8 +311,9 @@ export function FocusView() {
 }
 
 function FocusSkeleton() {
+  const t = useT();
   return (
-    <div className={styles.page} aria-busy="true" aria-label="載入中">
+    <div className={styles.page} aria-busy="true" aria-label={t.focus.loading}>
       <div className={styles.skeletonTitle} />
       <div className={styles.layout}>
         <div className={styles.groups}>

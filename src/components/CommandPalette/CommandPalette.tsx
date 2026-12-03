@@ -17,7 +17,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useGetBoardsQuery, useGetTasksQuery } from '@/client/api';
 import { useLocale, useSetLocale, useT } from '@/client/i18n';
-import { STATUS_LABEL, useTaskCommands } from '@/client/commands';
+import { useTaskCommands } from '@/client/commands';
 import { useAppDispatch, useAppSelector } from '@/client/store';
 import { useThemePreference } from '@/client/theme';
 import { setPaletteOpen } from '@/client/uiSlice';
@@ -105,7 +105,7 @@ function PaletteBody({ onExportImport, onReminders }: CommandPaletteProps) {
       id: `task-${task.id}`,
       group: 'task',
       label: task.title,
-      meta: `${boardName.get(task.boardId) ?? ''} · ${STATUS_LABEL[task.status]}`,
+      meta: `${boardName.get(task.boardId) ?? ''} · ${t.status[task.status]}`,
       run: () => go(`/b/${task.boardId}?task=${task.id}`),
     }));
 

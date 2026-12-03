@@ -1,5 +1,6 @@
 // One board card (spec §9 「卡片」 and 「卡片狀態」). Presentational: the column wraps it in a
-// Draggable and passes `dragging`.
+// Draggable and passes `dragging`. All texts come from the dictionary (useT: `taskCard`, `priority`;
+// dates via lib/dates with useLocale) — the zh wording is quoted below, the en one is in messages/en.ts.
 // - Top row: batch checkbox (batch mode only), priority dot (role img 「優先級 X」; text label only
 //   for 緊急 / 高 on open cards), and the 「→」 button that advances the status: aria-label
 //   「開始處理：<標題>」 (todo), 「標記完成：<標題>」 (in-progress), 「重新開啟：<標題>」 (done). No 「→」
@@ -10,9 +11,11 @@
 //   「完成於 M月D日」 (local day of completedAt) and its title is text-3 with a line-through.
 // - States: selected (detail open) → accent border + 3px accent-soft ring; checked → accent border;
 //   dragging → rotate 2° + the spec's drag shadow.
+import { useLocale, useT } from '@/client/i18n';
 import { IconArrowRight, IconCalendar, IconCheck, IconLock } from '@/components/icons';
 import { formatMonthDay, relativeDue, todayISO } from '@/lib/dates';
-import type { Task, TaskStatus } from '@/lib/types';
+import { priorityName } from '@/lib/i18n/messages';
+import type { Task } from '@/lib/types';
 import styles from './TaskCard.module.scss';
 
 export interface TaskCardProps {
@@ -31,13 +34,6 @@ export interface TaskCardProps {
   onToggleCheck: (task: Task) => void;
 }
 
-const PRIORITY_NAME = ['緊急', '高', '中', '低'];
-const ADVANCE_LABEL: Record<TaskStatus, string> = {
-  todo: '開始處理',
-  'in-progress': '標記完成',
-  done: '重新開啟',
-};
-
 export function TaskCard({
   task,
   blocked,
@@ -51,6 +47,13 @@ export function TaskCard({
   onAdvance,
   onToggleCheck,
 }: TaskCardProps) {
+  const t = useT();
+  const locale = useLocale();
+  const advanceLabel = {
+    todo: t.taskCard.advanceTodo,
+    'in-progress': t.taskCard.advanceInProgress,
+    done: t.taskCard.advanceDone,
+  }[task.status];
   const done = task.status === 'done';
   const overdue = !done && task.dueDate !== null && task.dueDate < today;
   const dueToday = !done && task.dueDate === today;
@@ -76,18 +79,18 @@ export function TaskCard({
               className={styles.check}
               checked={checked}
               onChange={() => onToggleCheck(task)}
-              aria-label={`選取：${task.title}`}
+              aria-label={t.taskCard.select(task.title)}
             />
           </label>
         )}
         <span
           role="img"
-          aria-label={`優先級 ${PRIORITY_NAME[task.priority]}`}
+          aria-label={t.priority.label(priorityName(t, task.priority))}
           className={`${styles.dot} ${styles[`p${task.priority}`]}`}
         />
         {showLabel && (
           <span className={task.priority === 0 ? styles.labelUrgent : styles.labelHigh}>
-            {PRIORITY_NAME[task.priority]}
+            {priorityName(t, task.priority)}
           </span>
         )}
         <span className={styles.spacer} />
@@ -95,8 +98,8 @@ export function TaskCard({
           <button
             type="button"
             className={styles.advance}
-            aria-label={`${ADVANCE_LABEL[task.status]}：${task.title}`}
-            title={ADVANCE_LABEL[task.status]}
+            aria-label={t.taskCard.advanceAria(advanceLabel, task.title)}
+            title={advanceLabel}
             onClick={() => onAdvance(task)}
           >
             <IconArrowRight size={14} />
@@ -116,14 +119,16 @@ export function TaskCard({
         {done ? (
           <span className={styles.doneAt}>
             <IconCheck size={13} />
-            {task.completedAt ? `完成於 ${formatMonthDay(todayISO(new Date(task.completedAt)))}` : '已完成'}
+            {task.completedAt
+              ? t.taskCard.completedOn(formatMonthDay(todayISO(new Date(task.completedAt)), locale))
+              : t.taskCard.completed}
           </span>
         ) : (
           <>
             {task.dueDate !== null && (
               <span className={overdue ? styles.overdue : dueToday ? styles.dueToday : styles.metaItem}>
                 <IconCalendar size={13} />
-                {relativeDue(task.dueDate, today)}
+                {relativeDue(task.dueDate, today, locale)}
               </span>
             )}
             {task.subtasks.length > 0 && (
@@ -140,7 +145,7 @@ export function TaskCard({
             {blocked && (
               <span className={styles.blocked}>
                 <IconLock size={13} />
-                {`等待 ${blockers.length} 個前置任務`}
+                {t.taskCard.waiting(blockers.length)}
               </span>
             )}
             {task.tags.length > 0 && <span>{task.tags.map((t) => `#${t}`).join('  ')}</span>}

@@ -2,6 +2,7 @@
 // string (function leaves keep their parameters), and `en` must match it exactly.
 import type { Locale } from '../locale';
 import { en } from './en';
+import type { Priority } from '../../types';
 import { zhTW } from './zh-TW';
 
 export type Widen<T> = T extends string
@@ -23,3 +24,8 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   'zh-TW': zhTW.common.languageName,
   en: en.common.languageName,
 };
+
+/** Name of a task priority (0 urgent … 3 low) in the dictionary's language. */
+export function priorityName(t: Messages, p: Priority): string {
+  return [t.priority.urgent, t.priority.high, t.priority.medium, t.priority.low][p];
+}

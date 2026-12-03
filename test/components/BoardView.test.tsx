@@ -2,6 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '@/client/i18n';
+import type { Locale } from '@/lib/i18n/locale';
+import { en } from '@/lib/i18n/messages';
 import { makeStore } from '@/client/store';
 import { zhTW } from '@/lib/i18n/messages';
 import { createToaster, UndoProvider } from '@/client/undo';
@@ -50,18 +53,55 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderBoard(boardId: string) {
+function renderBoard(boardId: string, locale?: Locale) {
   const toaster = createToaster();
-  const store = makeStore({ toast: toaster.show, t: () => zhTW });
-  render(
+  const store = makeStore({ toast: toaster.show, t: () => (locale === 'en' ? en : zhTW) });
+  const tree = (
     <Provider store={store}>
       <UndoProvider toaster={toaster}>
         <BoardView boardId={boardId} />
       </UndoProvider>
-    </Provider>,
+    </Provider>
   );
+  render(locale ? <I18nProvider locale={locale}>{tree}</I18nProvider> : tree);
   return { store, toaster };
 }
+
+describe('BoardView in English', () => {
+  it('shows the three columns, the top bar and the stats in English', async () => {
+    renderBoard(BOARD_ID, 'en');
+    expect(screen.getByLabelText('Loading')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: '我的看板' })).toBeTruthy();
+    expect(screen.getByText('11 tasks · 3 in progress')).toBeTruthy();
+    for (const name of ['To do', 'In progress', 'Done']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
+    }
+    expect(screen.getByRole('button', { name: 'Filter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sort: Manual' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /New task/ })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Quick add to To do' })).toBeTruthy();
+  });
+
+  it('an empty board offers the English sample tasks', async () => {
+    renderBoard(EMPTY_ID, 'en');
+    expect(await screen.findByText('This board has no tasks yet')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load sample tasks' }));
+    await waitFor(() => expect(sent.filter((s) => s.route === 'POST /api/tasks').length).toBeGreaterThan(0));
+    const first = sent.find((s) => s.route === 'POST /api/tasks')!.body as { title: string };
+    expect(/[一-鿿]/.test(first.title)).toBe(false);
+  });
+
+  it('batch mode: English toolbar', async () => {
+    const { store } = renderBoard(BOARD_ID, 'en');
+    await screen.findByRole('heading', { level: 1, name: '我的看板' });
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(store.getState().ui.batchMode).toBe(true);
+    expect(screen.getByText('0 selected')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move to In progress' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  });
+});
 
 describe('BoardView', () => {
   it('shows the skeleton first, then the board with its counts and three columns', async () => {
