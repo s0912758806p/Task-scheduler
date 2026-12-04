@@ -1,5 +1,7 @@
 > ⚠ 已被 2026-11-24-email-password-login-design.md 推翻：§8「只提供 GitHub 與 Google 登入」不再成立（2026-11-24）
 
+> ⚠ 已被 docs/superpowers/specs/2026-12-04-supabase-host-design.md 推翻：資料庫主機改為 Supabase，driver 由 `@neondatabase/serverless` 改為 postgres-js（2026-12-04）
+
 # Task Scheduler v2 — Focus Cockpit × Next.js 設計文件
 
 - 日期：2026-11-23

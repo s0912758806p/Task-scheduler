@@ -19,7 +19,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 - **Quick add in English:** the quick-add box understands `!urgent` / `!high` / `!medium` / `!low`, `#tags`, `today`, `tomorrow`, full weekday names (`friday` = the next Friday) and `next monday`, in any UI language and case-insensitive. Words must be whitespace-delimited (`today's` stays in the title) and abbreviations such as `Mon` are not parsed. Chinese keywords keep working too.
 - **Try it without signing up:** the login page's "Try it without signing up" (「不註冊，直接試用」) button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
-- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request, plus the Playwright end-to-end suite against the production build on a throw-away Postgres (no secrets needed).
+- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Supabase Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request, plus the Playwright end-to-end suite against the production build on a throw-away Postgres (no secrets needed).
 - **Engineering highlights** (details in [技術亮點](#技術亮點)):
   - Optimistic updates with rollback, plus a command-based undo / redo stack.
   - Fractional card positions: a drag usually writes one row; a column is renumbered only when the gap runs out.
@@ -203,7 +203,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 ### 架構
 
-前端與 API 在同一個 Next.js 專案裡，部署在 Vercel，資料存在 Neon Postgres。
+前端與 API 在同一個 Next.js 專案裡，部署在 Vercel，資料存在 Supabase 的 Postgres（只用它當資料庫主機；登入由 Better Auth 處理，不用 Supabase Auth）。
 
 ```mermaid
 flowchart LR
@@ -219,7 +219,7 @@ flowchart LR
     Services["services<br/>查詢一律帶使用者 id"]
     API --> Services
   end
-  DB[("Neon Postgres<br/>Drizzle ORM")]
+  DB[("Supabase Postgres<br/>Drizzle ORM")]
   Store -->|fetch| API
   UI -->|登入／試用| Auth
   Browser -->|頁面請求| Pages
@@ -231,7 +231,7 @@ flowchart LR
     CI["CI：tsc · lint · Vitest · build"]
     Uptime["每日健康檢查"]
   end
-  Uptime -->|探測 /login、/api/auth/ok| Vercel
+  Uptime -->|探測 /login、/api/health| Vercel
 ```
 
 ```
@@ -244,7 +244,7 @@ drizzle/        資料庫 migration
 test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 ```
 
-技術棧：Next.js 16.4.6（App Router）、React 19.3.1、TypeScript 5.9.3、Ant Design 6.7.2、SCSS、Redux Toolkit 2.15.0（RTK Query）、@hello-pangea/dnd 18.0.1、Better Auth 1.7.27、zod 4.6.7、Drizzle ORM 0.45.4、Neon（`@neondatabase/serverless` 1.2.1）、Vitest 5.1.1 + PGlite、Playwright 1.65.1。
+技術棧：Next.js 16.4.6（App Router）、React 19.3.1、TypeScript 5.9.3、Ant Design 6.7.2、SCSS、Redux Toolkit 2.15.0（RTK Query）、@hello-pangea/dnd 18.0.1、Better Auth 1.7.27、zod 4.6.7、Drizzle ORM 0.45.4、postgres-js（`postgres` 4.2.0）、Vitest 5.1.1 + PGlite、Playwright 1.65.1。
 
 ### 多語系
 
@@ -278,11 +278,11 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 需要 Node.js 20.9+ 與 npm。
 
 1. 安裝相依套件：`npm install`
-2. 準備資料庫：用 Vercel 上 Preview／Development 共用的那個非正式 Neon 資料庫（`vercel env pull .env.local` 會下載它的連線字串），或在 [Neon](https://neon.tech) 自己開一個。**不要用正式資料庫。**
+2. 準備資料庫：最簡單是用「端對端測試」一節的本機 Docker Postgres（`DATABASE_URL=postgres://postgres:postgres@localhost:55432/e2e`）；也可以用 Vercel 上 Preview／Development 共用的那個非正式 Supabase 專案（`vercel env pull .env.local` 會下載它的連線字串）。**不要用正式資料庫。**
 3. （選填，不設定就只有 email／密碼登入）建立 GitHub OAuth App：Homepage URL `http://localhost:3000`、callback `http://localhost:3000/api/auth/callback/github`。
 4. （選填）建立 Google OAuth 用戶端（類型「網頁應用程式」）：重新導向 URI `http://localhost:3000/api/auth/callback/google`。
 5. 複製環境變數範本並填值：`cp .env.example .env.local`。用 `vercel env pull` 產生的 `.env.local` 裡，`DATABASE_URL` 是 Vercel 上 Development 環境的值；請確認它不是正式資料庫。
-6. 建立資料表：`npm run db:migrate`。drizzle-kit 只讀 `.env`、不讀 `.env.local`，請先在 shell 設定 `DATABASE_URL`，例如 `export $(grep '^DATABASE_URL=' .env.local)`。
+6. 建立資料表：`npm run db:migrate`。drizzle-kit 只讀 `.env`、不讀 `.env.local`，請先在 shell 設定 `DATABASE_URL`（有 `DATABASE_URL_MIGRATE` 就一起設定，migration 會優先用它），例如 `export $(grep -E '^DATABASE_URL(_MIGRATE)?=.' .env.local)`。
 7. 啟動：`npm run dev`，開啟 `http://localhost:3000`。
 8. 檢查：`npm test`、`npx tsc --noEmit`、`npm run lint`、`npm run build`。
 
@@ -292,14 +292,14 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 
 | 變數 | 說明 |
 |------|------|
-| `DATABASE_URL` | Neon 的 Postgres 連線字串。驅動 `@neondatabase/serverless` 走 Neon 的 WebSocket，一般本機 Postgres 要搭配下一列的 proxy 才連得上；`npm test` 用 PGlite，不需要 |
-| `DATABASE_WS_PROXY` | 只給端對端測試的本機資料庫用（`localhost:55433`，見「端對端測試」）：driver 改走 `e2e/docker-compose.yml` 裡的 Neon WebSocket proxy。只接受 `localhost`／`127.0.0.1`；正式環境與 Vercel 不要設定 |
+| `DATABASE_URL` | 網站執行時用的 Postgres 連線字串。正式環境是 Supabase 的 transaction pooler（埠 6543）；驅動是 postgres-js（關閉 prepared statement，transaction pooler 不支援），任何 Postgres 都連得上，例如端對端測試的本機容器。非本機的資料庫若網址沒寫 `sslmode`，會自動加上 `sslmode=require`（一定加密；不驗證憑證）；`npm test` 用 PGlite，不需要 |
+| `DATABASE_URL_MIGRATE` | 只給 migration 用（`npm run db:migrate`，Vercel 建置時也會跑）：Supabase 的 session pooler（埠 5432）。沒設定時 migration 改用 `DATABASE_URL`，本機與端對端測試只有一個資料庫，留空即可 |
 | `BETTER_AUTH_SECRET` | 簽署登入 session 的密鑰，以 `openssl rand -base64 32` 產生；Production 與 Preview 各用一組，類型設為 Secret |
 | `BETTER_AUTH_URL` | 網站的公開網址：本機 `http://localhost:3000`，正式環境 `https://task-scheduler-rouge-gr925.vercel.app` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 選填，兩個都有值才啟用 GitHub 登入 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 選填，兩個都有值才啟用 Google 登入 |
 
-Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，本專案沒有用到，保留即可。
+本專案只讀 `DATABASE_URL` 與 `DATABASE_URL_MIGRATE`；Vercel 上若有資料庫整合自動加上的 `POSTGRES_*`、`PG*` 等變數，本專案都沒有用到。
 
 ### npm scripts
 
@@ -312,59 +312,61 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 | `npm test` | 單元與 API 測試（Vitest + PGlite，不需要資料庫） |
 | `npm run test:e2e` | 端對端測試（Playwright），見下節 |
 | `npm run db:generate` | 依 schema 變更產生 migration |
-| `npm run db:migrate` | 套用 migration（`DATABASE_URL` 需在 shell 設定） |
+| `npm run db:migrate` | 套用 migration（`DATABASE_URL_MIGRATE` 或 `DATABASE_URL` 需在 shell 設定） |
 | `npm run db:studio` | Drizzle Studio |
 
 ### 端對端測試
 
 `e2e/main-flow.spec.ts` 走完主要流程：快速新增 → 拖到進行中 → 詳細欄改優先級 → 刪除再復原 → 建第二個看板 → ⌘K 跳到另一個看板的任務 → 今日焦點 → 重新整理後資料仍在 → 全程沒有請求通知權限。`e2e/signup.spec.ts` 從登入頁的「註冊」分頁實際註冊，確認跳到 `/focus` 且側欄顯示新帳號名稱。`e2e/english.spec.ts` 走英文介面：`/login?lang=en` → 試用 → 範例任務 → 今日焦點與看板上沒有任何中日韓文字 → 用指令面板切回中文 →「結束試用」。中文的兩個 spec 把瀏覽器語言固定為 `zh-TW`（Playwright 預設是 en-US）。
 
-**用本機 Docker 跑（建議，不需要 Neon 帳號）**：`e2e/docker-compose.yml` 起一個拋棄式 Postgres 17（`localhost:55432`）和 Neon 官方的 WebSocket proxy（`localhost:55433`），網站用的 `@neondatabase/serverless` driver 透過 proxy 連進去；兩個映像都釘死版本，埠只綁在 `127.0.0.1`。`DATABASE_WS_PROXY` 有設定時，`e2e/global-setup.ts` 會先套用 migration（重複套用沒關係）。
+**用本機 Docker 跑（建議，不需要雲端資料庫）**：`e2e/docker-compose.yml` 起一個拋棄式 Postgres 17（`localhost:55432`），網站用的 postgres-js driver 直接連進去；映像釘死版本，埠只綁在 `127.0.0.1`。`DATABASE_URL` 指向本機（`localhost`／`127.0.0.1`）時，`e2e/global-setup.ts` 會先套用 migration（重複套用沒關係）；指向雲端資料庫時不會自動套用。
 
 ```bash
 docker compose -f e2e/docker-compose.yml up -d --wait
 npx playwright install chromium   # 第一次才需要
-DATABASE_URL=postgres://postgres:postgres@localhost:55432/e2e DATABASE_WS_PROXY=localhost:55433 \
+DATABASE_URL=postgres://postgres:postgres@localhost:55432/e2e \
   BETTER_AUTH_SECRET="$(openssl rand -base64 32)" BETTER_AUTH_URL=http://localhost:3000 npm run test:e2e
 docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 ```
 
-- 帳密 `postgres`／`postgres` 是只存在這個容器裡的拋棄值，不是密鑰。`DATABASE_WS_PROXY` 只接受 `localhost`／`127.0.0.1`（driver 這時走未加密的 WebSocket），正式環境不要設定。
-- 55432／55433 被占用時 `up` 會失敗並指出哪個埠：先停掉占用的程式，或改 compose 檔的主機埠並同步改上面兩個變數。
+- 帳密 `postgres`／`postgres` 是只存在這個容器裡的拋棄值，不是密鑰。
+- 55432 被占用時 `up` 會失敗：先停掉占用的程式，或改 compose 檔的主機埠並同步改上面的 `DATABASE_URL`。
 - 執行前先確認 3000 埠沒有其他 `npm run dev` 在跑：本機會沿用已在跑的伺服器，那台可能接的是別的資料庫。
 - 註冊每個 IP 每分鐘限 3 次，一次執行會用掉 2 次；一分鐘內重跑可能遇到 429，等一分鐘或 `down -v` 換一個新資料庫即可。
 
 **CI**：`.github/workflows/ci.yml` 的 `e2e` job 用同一個 compose 檔，`npm run build` 後以 `npm run start` 跑整組測試；`BETTER_AUTH_SECRET` 每次現場產生並遮蔽，不用 GitHub Secrets。失敗時到該次執行的 Artifacts 下載 `playwright-traces`（保留 7 天），用 `npx playwright show-trace <檔案>` 看每一步的畫面與網路請求。
 
-**改用 Neon branch**：建一個測試專用的 branch，先套用 migration（`export DATABASE_URL=…` 後 `npm run db:migrate`），不要設 `DATABASE_WS_PROXY`，其餘變數同上。每次執行都會在資料庫留下測試帳號（`english.spec.ts` 用的試用帳號會自己結束），請只用在拋棄式的 branch。
+**改用雲端資料庫**：開一個測試專用、可以丟掉的資料庫，先自己套用 migration（`export DATABASE_URL=…` 後 `npm run db:migrate`），其餘變數同上。每次執行都會在資料庫留下測試帳號（`english.spec.ts` 用的試用帳號會自己結束），請不要用正式或共用的資料庫。
 
 沒有設定 `DATABASE_URL` 時整組測試會自動略過，`npm run test:e2e` 仍以 0 結束；在 CI（有 `CI` 環境變數）則直接報錯，不會整組略過變成綠燈。
 
 ### 部署到 Vercel
 
 1. 把專案匯入 Vercel。`vercel.json` 已指定 framework（Next.js）、輸出目錄 `.next`、build 指令 `npm run db:migrate && npm run build`，以及 `ignoreCommand`（commit 只改了 `docs/uptime.md` 時跳過建置）。
-2. 接上 Neon，**正式與非正式各用一個資料庫**（Vercel CLI 需 47 版以上，可用 `npx vercel@latest`）：
-   - 正式：`vercel integration add neon --billing-plan free_v3 --meta region=sin1 -e production`
-   - Preview 與本機開發：`vercel integration add neon --name task-scheduler-preview --billing-plan free_v3 --meta region=sin1 --meta auth=false -e preview -e development`
+2. 在 [Supabase](https://supabase.com) 開兩個專案，**正式與非正式各用一個資料庫**：`task-scheduler`（Production）與 `task-scheduler-preview`（Preview 與本機開發），區域選和 Vercel 函式同一區（Vercel 專案設定的 Functions 頁面）。每個專案的 Dashboard「Connect」頁面有兩個要用的連線字串：
+   - `DATABASE_URL`：**Transaction pooler**（埠 6543）。Vercel 的 serverless 函式每次冷啟動都開新連線，直連很快就會用光連線數。
+   - `DATABASE_URL_MIGRATE`：**Session pooler**（埠 5432）。免費方案的直連（Direct connection）只有 IPv6，Vercel 的建置環境連不上。
+   - 兩條連線都會自動要求 TLS（見環境變數表）。建議同時在 Supabase 的 Database 設定開啟「Enforce SSL」，讓未加密的連線直接被拒絕。
 
-   每次部署都會先對該環境的資料庫跑 migration。若 Preview 和 Production 共用資料庫，任何分支的預覽部署都會把未合併的 migration 套到正式資料庫，所以一定要分開。
+   用 `vercel env add DATABASE_URL production`（Preview 與 Development 同理）在終端機輸入，不要寫進任何檔案。每次部署都會先對該環境的資料庫跑 migration。若 Preview 和 Production 共用資料庫，任何分支的預覽部署都會把未合併的 migration 套到正式資料庫，所以一定要分開。
 3. 設定其餘環境變數（見上節）。密鑰用 `vercel env add <名稱> --environment <環境>` 在終端機輸入，不要寫進任何檔案。
 4. （選填）要提供 GitHub／Google 登入時，把 OAuth 的 callback 設成正式網域：`https://task-scheduler-rouge-gr925.vercel.app/api/auth/callback/github`、`…/api/auth/callback/google`。Preview 網址每次部署都不同，所以 OAuth 登入只在正式網址可用。
 5. 部署。migration 失敗會讓部署失敗，不會上線。
 6. 部署後檢查執行期 log 沒有 `Rate limiting could not determine a client IP`。讀不到用戶端 IP 時，Better Auth 會讓所有人共用同一個計數，任何人每分鐘送 5 次登入就能把所有人鎖住；若出現這行，請在 Better Auth 設定的 `advanced.ipAddress.ipAddressHeaders` 指定 `x-vercel-forwarded-for` 等 Vercel 提供的標頭。
+7. Supabase 免費專案一段時間沒有活動會被暫停（網站會連不上資料庫，`/api/health` 回 503）。每日健康檢查每天查詢一次資料庫，預期可以避免（Supabase 是否把它算成活動尚待確認）；若仍被暫停，到 Supabase Dashboard 按「Resume project」恢復。
 
 ### 持續整合（CI）
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在每個 pull request、推到 `release`／`main` 時平行跑兩個 job（Node 22）：
 
 - `check`：依序執行 `npm ci`、`tsc --noEmit`、`npm run lint`、`npm test`、`npm run build`。測試用記憶體中的 PGlite，build 不連資料庫。
-- `e2e`：用 `e2e/docker-compose.yml` 起拋棄式 Postgres 與 Neon WebSocket proxy，`npm run build` 後對 `npm run start` 跑整組 Playwright 端對端測試；`CI` 環境下少了 `DATABASE_URL` 會直接失敗，不會整組略過。失敗時上傳 trace（細節見「端對端測試」）。
+- `e2e`：用 `e2e/docker-compose.yml` 起拋棄式 Postgres，`npm run build` 後對 `npm run start` 跑整組 Playwright 端對端測試；`CI` 環境下少了 `DATABASE_URL` 會直接失敗，不會整組略過。失敗時上傳 trace（細節見「端對端測試」）。
 
 只用內建的 `GITHUB_TOKEN`、權限 `contents: read`，不用 GitHub Secrets：資料庫帳密是寫死的拋棄值，`BETTER_AUTH_SECRET` 每次現場產生並遮蔽。結果顯示在 README 最上方的徽章。
 
 ### 每日健康檢查
 
-[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/auth/ok`，把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
+[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/health`（公開端點，執行 `select 1`，成功回 200、資料庫連不上回 503，不帶錯誤細節；每天這一次查詢預期也能讓 Supabase 免費專案不因閒置被暫停，尚待確認），把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
 
 - 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
 - 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。

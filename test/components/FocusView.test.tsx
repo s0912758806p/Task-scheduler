@@ -52,6 +52,7 @@ const boards: Board[] = [
 let tasks: Task[];
 let sent: { route: string; body: unknown }[];
 let failTasks: boolean;
+let holdWrites: Promise<void> | null;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -63,6 +64,7 @@ beforeEach(() => {
   tasks = sampleTasksAsTasks(TODAY);
   sent = [];
   failTasks = false;
+  holdWrites = null;
   installFetch(async (req) => {
     const r = route(req);
     if (r === "GET /api/boards") return jsonResponse(boards);
@@ -72,6 +74,7 @@ beforeEach(() => {
         : jsonResponse(tasks);
     }
     sent.push({ route: r, body: await req.json() });
+    if (holdWrites) await holdWrites;
     return jsonResponse({ ...tasks[0], status: "done" });
   });
 });
@@ -231,8 +234,23 @@ describe("FocusView with no tasks", () => {
     tasks = [];
     window.history.replaceState(null, "", "/focus?welcome=guest");
     renderFocus();
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/focus", { scroll: false }));
-    expect(posts()).toHaveLength(SAMPLE_TASKS.length);
+    await waitFor(() => expect(posts()).toHaveLength(SAMPLE_TASKS.length));
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/focus", { scroll: false });
+  });
+
+  it("?welcome=guest drops the parameter before the samples load, not after", async () => {
+    tasks = [];
+    let release!: () => void;
+    holdWrites = new Promise((r) => (release = r));
+    window.history.replaceState(null, "", "/focus?welcome=guest");
+    renderFocus();
+    await waitFor(() => expect(posts().length).toBeGreaterThan(0));
+    // The load is still in flight: the URL change must already have happened, so it cannot cancel
+    // a navigation the user starts now (e.g. a sidebar click).
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/focus", { scroll: false });
+    release();
+    await waitFor(() => expect(posts()).toHaveLength(SAMPLE_TASKS.length));
+    expect(replace).toHaveBeenCalledTimes(1);
   });
 
   it("?welcome=guest with existing tasks loads nothing and only drops the parameter", async () => {

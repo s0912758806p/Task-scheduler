@@ -1,5 +1,7 @@
 # Task Scheduler v2（Focus Cockpit × Next.js）實作計畫
 
+> ⚠ 已被 docs/superpowers/specs/2026-12-04-supabase-host-design.md 推翻：資料庫主機改為 Supabase，driver 由 `@neondatabase/serverless` 改為 postgres-js（2026-12-04）
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把 Vite + localStorage 的看板工具換成 Next.js 16 全端應用：每人登入、資料存 Neon Postgres、同 repo 的 REST API，前端照 Focus Cockpit 設計重做。
