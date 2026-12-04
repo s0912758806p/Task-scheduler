@@ -27,7 +27,7 @@ describe('/privacy', () => {
     await renderPage();
     expect((await generateMetadata()).title).toBe('隱私權說明');
     expect(screen.getByRole('heading', { level: 1, name: '隱私權說明' })).toBeTruthy();
-    expect(screen.getByText('最後更新：2026-12-03')).toBeTruthy();
+    expect(screen.getByText('最後更新：2026-12-04')).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       '存了哪些資料',
       '瀏覽器裡存的東西',
@@ -36,6 +36,12 @@ describe('/privacy', () => {
       '保留多久',
       '匯出與刪除',
     ]);
+  });
+
+  it('names the database host that actually holds the data', async () => {
+    await renderPage();
+    expect(screen.getByText('Supabase：')).toBeTruthy();
+    expect(screen.queryByText(/Neon/)).toBeNull();
   });
 
   it('points to the self-service export and delete, and back to the site', async () => {
@@ -54,7 +60,9 @@ describe('/privacy', () => {
     await renderPage();
     expect((await generateMetadata()).title).toBe('Privacy');
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy' })).toBeTruthy();
-    expect(screen.getByText('Last updated: 2026-12-03')).toBeTruthy();
+    expect(screen.getByText('Last updated: 2026-12-04')).toBeTruthy();
+    expect(screen.getByText('Supabase:')).toBeTruthy();
+    expect(screen.queryByText(/Neon/)).toBeNull();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'What we store',
       "What's in your browser",

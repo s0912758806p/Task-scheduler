@@ -2,6 +2,8 @@
 
 > ⚠ 已被 commit a9d9fb5 推翻：主機埠由 5432／5433 改為 55432／55433，且只綁 `127.0.0.1`（5432 常被本機其他 Postgres 占用；連線字串與 `DATABASE_WS_PROXY` 隨之改變）（2026-12-04）
 
+> ⚠ 已被 docs/superpowers/specs/2026-12-04-supabase-host-design.md 推翻：E2E 不再經 Neon WebSocket proxy——driver 改為 postgres-js 直接連本機 Postgres，`wsproxy` 容器、`src/server/db/wsProxy.ts` 與 `DATABASE_WS_PROXY` 已移除，global-setup 改為只對 localhost 資料庫自動套用 migration（2026-12-04）
+
 日期：2026-12-04　狀態：已確認（2026-12-04）
 
 ## 為什麼

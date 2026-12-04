@@ -1,7 +1,7 @@
 # Continuous integration, on every pull request and every push to release / main. Two parallel jobs:
 # - check: typecheck, lint, unit/API tests (Vitest + in-memory PGlite) and a production build.
-# - e2e: the Playwright suite against the production build, backed by a throw-away Postgres plus
-#   Neon's WebSocket proxy from e2e/docker-compose.yml (global-setup applies the migrations). The
+# - e2e: the Playwright suite against the production build, backed by a throw-away Postgres from
+#   e2e/docker-compose.yml (global-setup applies the migrations). The
 #   database password is a fixed throw-away value; BETTER_AUTH_SECRET is generated per run and
 #   masked. On failure the traces in test-results/ are uploaded as an artifact for 7 days.
 # Read-only token; no repository secrets are used. The daily uptime commit is pushed with
@@ -44,7 +44,6 @@ jobs:
     timeout-minutes: 20
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:55432/e2e
-      DATABASE_WS_PROXY: localhost:55433
       BETTER_AUTH_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4

@@ -52,7 +52,7 @@ export function PrivacyZh() {
           <strong>Vercel：</strong>網站主機。Vercel 會依它的政策保留存取記錄（例如 IP 位址與請求的網址）。
         </li>
         <li>
-          <strong>Neon：</strong>存放上述資料的 Postgres 資料庫。
+          <strong>Supabase：</strong>存放上述資料的 Postgres 資料庫。
         </li>
         <li>
           <strong>GitHub：</strong>只有你選擇用 GitHub 登入時，GitHub 才會把你的名稱、email 與頭像交給本網站。

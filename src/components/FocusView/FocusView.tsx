@@ -19,8 +19,9 @@
 //   guide explaining the page, with 「載入範例任務」 (loadSamples on the first board) and 「前往看板」.
 // - `?welcome=guest` (where the login page's 「不註冊，直接試用」 lands): once data has loaded, if
 //   there are no tasks the sample tasks are loaded into the first board automatically (dates from
-//   the browser's time zone, as the button does); either way the parameter is then removed from the
-//   URL (router.replace), so a reload does not load them again.
+//   the browser's time zone, as the button does). The parameter is removed from the URL
+//   (router.replace) before the samples load, so a reload does not load them again and a page the
+//   user clicks to while they are loading is not cancelled by a late URL change.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -63,19 +64,17 @@ export function FocusView() {
     }
   }
 
-  // One-click trial: fill the empty account with the sample tasks once, then drop ?welcome=guest.
+  // One-click trial: drop ?welcome=guest first, then fill the empty account with the sample tasks.
   useEffect(() => {
     if (welcomeHandled.current || !tasks || !boards) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("welcome") !== "guest") return;
     welcomeHandled.current = true;
     url.searchParams.delete("welcome");
-    const clean = url.pathname + url.search;
-    const seed = async () => {
-      if (tasks.length === 0 && boards.length > 0) await loadSamples(boards[0].id);
-      router.replace(clean, { scroll: false });
-    };
-    void seed();
+    // Rewrite the address before loading, not after: a URL change that lands while the user's own
+    // navigation (e.g. a sidebar click during the load) is pending cancels that navigation.
+    router.replace(url.pathname + url.search, { scroll: false });
+    if (tasks.length === 0 && boards.length > 0) void loadSamples(boards[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the data first arrives
   }, [tasks, boards]);
 
