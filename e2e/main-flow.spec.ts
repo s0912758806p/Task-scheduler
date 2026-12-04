@@ -3,7 +3,7 @@
 // Skips as a whole when DATABASE_URL is not set (see playwright.config.ts).
 import { expect, test, type Page } from '@playwright/test';
 
-test.skip(!process.env.DATABASE_URL, '需要 DATABASE_URL（本機 Docker 或測試用 Neon branch，見 README「端對端測試」）；未設定時略過 E2E。');
+test.skip(!process.env.DATABASE_URL, '需要 DATABASE_URL（本機 Docker 或測試用的拋棄式資料庫，見 README「端對端測試」）；未設定時略過 E2E。');
 // This spec drives the Chinese UI (the new account's board is 「我的看板」); Playwright's default
 // browser locale is en-US, which would name it "My board". english.spec.ts covers English.
 test.use({ locale: 'zh-TW' });

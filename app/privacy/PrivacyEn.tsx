@@ -62,7 +62,7 @@ export function PrivacyEn() {
           addresses and requested URLs).
         </li>
         <li>
-          <strong>Neon:</strong> the Postgres database that holds the data above.
+          <strong>Supabase:</strong> the Postgres database that holds the data above.
         </li>
         <li>
           <strong>GitHub:</strong> only if you choose to sign in with GitHub, GitHub hands your name, email and avatar to

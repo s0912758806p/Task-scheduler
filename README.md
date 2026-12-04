@@ -19,7 +19,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 - **Quick add in English:** the quick-add box understands `!urgent` / `!high` / `!medium` / `!low`, `#tags`, `today`, `tomorrow`, full weekday names (`friday` = the next Friday) and `next monday`, in any UI language and case-insensitive. Words must be whitespace-delimited (`today's` stays in the title) and abbreviations such as `Mon` are not parsed. Chinese keywords keep working too.
 - **Try it without signing up:** the login page's "Try it without signing up" (「不註冊，直接試用」) button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
-- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request, plus the Playwright end-to-end suite against the production build on a throw-away Postgres (no secrets needed).
+- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Supabase Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request, plus the Playwright end-to-end suite against the production build on a throw-away Postgres (no secrets needed).
 - **Engineering highlights** (details in [技術亮點](#技術亮點)):
   - Optimistic updates with rollback, plus a command-based undo / redo stack.
   - Fractional card positions: a drag usually writes one row; a column is renumbered only when the gap runs out.
@@ -203,7 +203,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 ### 架構
 
-前端與 API 在同一個 Next.js 專案裡，部署在 Vercel，資料存在 Neon Postgres。
+前端與 API 在同一個 Next.js 專案裡，部署在 Vercel，資料存在 Supabase 的 Postgres（只用它當資料庫主機；登入由 Better Auth 處理，不用 Supabase Auth）。
 
 ```mermaid
 flowchart LR
@@ -219,7 +219,7 @@ flowchart LR
     Services["services<br/>查詢一律帶使用者 id"]
     API --> Services
   end
-  DB[("Neon Postgres<br/>Drizzle ORM")]
+  DB[("Supabase Postgres<br/>Drizzle ORM")]
   Store -->|fetch| API
   UI -->|登入／試用| Auth
   Browser -->|頁面請求| Pages
@@ -278,7 +278,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 需要 Node.js 20.9+ 與 npm。
 
 1. 安裝相依套件：`npm install`
-2. 準備資料庫：用 Vercel 上 Preview／Development 共用的那個非正式 Neon 資料庫（`vercel env pull .env.local` 會下載它的連線字串），或在 [Neon](https://neon.tech) 自己開一個。**不要用正式資料庫。**
+2. 準備資料庫：最簡單是用「端對端測試」一節的本機 Docker Postgres（`DATABASE_URL=postgres://postgres:postgres@localhost:55432/e2e`）；也可以用 Vercel 上 Preview／Development 共用的那個非正式 Supabase 專案（`vercel env pull .env.local` 會下載它的連線字串）。**不要用正式資料庫。**
 3. （選填，不設定就只有 email／密碼登入）建立 GitHub OAuth App：Homepage URL `http://localhost:3000`、callback `http://localhost:3000/api/auth/callback/github`。
 4. （選填）建立 Google OAuth 用戶端（類型「網頁應用程式」）：重新導向 URI `http://localhost:3000/api/auth/callback/google`。
 5. 複製環境變數範本並填值：`cp .env.example .env.local`。用 `vercel env pull` 產生的 `.env.local` 裡，`DATABASE_URL` 是 Vercel 上 Development 環境的值；請確認它不是正式資料庫。
@@ -299,7 +299,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 選填，兩個都有值才啟用 GitHub 登入 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | 選填，兩個都有值才啟用 Google 登入 |
 
-Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，本專案沒有用到，保留即可。
+本專案只讀 `DATABASE_URL` 與 `DATABASE_URL_MIGRATE`；Vercel 上若有資料庫整合自動加上的 `POSTGRES_*`、`PG*` 等變數，本專案都沒有用到。
 
 ### npm scripts
 
@@ -343,15 +343,16 @@ docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 ### 部署到 Vercel
 
 1. 把專案匯入 Vercel。`vercel.json` 已指定 framework（Next.js）、輸出目錄 `.next`、build 指令 `npm run db:migrate && npm run build`，以及 `ignoreCommand`（commit 只改了 `docs/uptime.md` 時跳過建置）。
-2. 接上 Neon，**正式與非正式各用一個資料庫**（Vercel CLI 需 47 版以上，可用 `npx vercel@latest`）：
-   - 正式：`vercel integration add neon --billing-plan free_v3 --meta region=sin1 -e production`
-   - Preview 與本機開發：`vercel integration add neon --name task-scheduler-preview --billing-plan free_v3 --meta region=sin1 --meta auth=false -e preview -e development`
+2. 在 [Supabase](https://supabase.com) 開兩個專案，**正式與非正式各用一個資料庫**：`task-scheduler`（Production）與 `task-scheduler-preview`（Preview 與本機開發），區域選和 Vercel 函式同一區（Vercel 專案設定的 Functions 頁面）。每個專案的 Dashboard「Connect」頁面有兩個要用的連線字串：
+   - `DATABASE_URL`：**Transaction pooler**（埠 6543）。Vercel 的 serverless 函式每次冷啟動都開新連線，直連很快就會用光連線數。
+   - `DATABASE_URL_MIGRATE`：**Session pooler**（埠 5432）。免費方案的直連（Direct connection）只有 IPv6，Vercel 的建置環境連不上。
 
-   每次部署都會先對該環境的資料庫跑 migration。若 Preview 和 Production 共用資料庫，任何分支的預覽部署都會把未合併的 migration 套到正式資料庫，所以一定要分開。
+   用 `vercel env add DATABASE_URL production`（Preview 與 Development 同理）在終端機輸入，不要寫進任何檔案。每次部署都會先對該環境的資料庫跑 migration。若 Preview 和 Production 共用資料庫，任何分支的預覽部署都會把未合併的 migration 套到正式資料庫，所以一定要分開。
 3. 設定其餘環境變數（見上節）。密鑰用 `vercel env add <名稱> --environment <環境>` 在終端機輸入，不要寫進任何檔案。
 4. （選填）要提供 GitHub／Google 登入時，把 OAuth 的 callback 設成正式網域：`https://task-scheduler-rouge-gr925.vercel.app/api/auth/callback/github`、`…/api/auth/callback/google`。Preview 網址每次部署都不同，所以 OAuth 登入只在正式網址可用。
 5. 部署。migration 失敗會讓部署失敗，不會上線。
 6. 部署後檢查執行期 log 沒有 `Rate limiting could not determine a client IP`。讀不到用戶端 IP 時，Better Auth 會讓所有人共用同一個計數，任何人每分鐘送 5 次登入就能把所有人鎖住；若出現這行，請在 Better Auth 設定的 `advanced.ipAddress.ipAddressHeaders` 指定 `x-vercel-forwarded-for` 等 Vercel 提供的標頭。
+7. Supabase 免費專案一段時間沒有活動會被暫停（網站會連不上資料庫，`/api/health` 回 503）。每日健康檢查每天查詢一次資料庫，正常情況下可以避免；若仍被暫停，到 Supabase Dashboard 按「Resume project」恢復。
 
 ### 持續整合（CI）
 
