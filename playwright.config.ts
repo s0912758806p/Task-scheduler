@@ -1,5 +1,5 @@
 // Playwright E2E (spec §10). Needs a real, throw-away Postgres in DATABASE_URL: the local Docker one
-// from e2e/docker-compose.yml (with DATABASE_WS_PROXY) or a Neon branch made for tests — see README
+// from e2e/docker-compose.yml or a throw-away cloud database you migrated yourself — see README
 // 「端對端測試」. Locally, without DATABASE_URL the server is not started and every test skips itself,
 // so `npm run test:e2e` still exits 0; in CI (CI set) a missing DATABASE_URL is an error instead, so
 // the suite can never skip itself green. Server: `npm run dev` locally, `npm run start` in CI (the
