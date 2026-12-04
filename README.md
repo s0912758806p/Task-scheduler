@@ -182,7 +182,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 - **serverless 也有效的頻率限制。** Vercel 的多個執行個體不共享記憶體，所以登入嘗試和每位使用者的寫入次數都記在 Postgres 的 `rate_limit` 表；Better Auth 的 IP 計數與自家的使用者計數共用同一張表、key 不會衝突（`src/server/rateLimit.ts`）。
 - **試用帳號不需要排程。** 用 Better Auth 的 `anonymous` 外掛建立試用帳號；每建立一個新的，就順手刪掉超過 24 小時的舊帳號，看板與任務隨外鍵一起刪除（`src/server/services/guests.ts`）。
 - **資安補強。** 每個查詢都以登入者 id 篩選、所有輸入經 zod 驗證、寫入請求必須同源且是 JSON（擋跨站偽造請求）、加上安全標頭、錯誤日誌不記使用者資料。細節見下方的[資安設計](#資安設計技術細節)。
-- **測試不需要外部資料庫。** API 測試用 PGlite（在記憶體裡跑的 Postgres）執行真正的 SQL 與 migration；Playwright 端對端測試走完主要流程；CI 在每個 pull request 跑型別檢查、lint、測試與建置。
+- **測試不需要外部資料庫。** API 測試用 PGlite（在記憶體裡跑的 Postgres）執行真正的 SQL 與 migration；Playwright 端對端測試走完主要流程；CI 在每個 pull request 跑型別檢查、lint、測試與建置，並在拋棄式的 Postgres 上對正式版建置跑完整組端對端測試（不需要任何密鑰）。
 
 ## Lighthouse 分數
 
@@ -332,6 +332,8 @@ docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 - 55432／55433 被占用時 `up` 會失敗並指出哪個埠：先停掉占用的程式，或改 compose 檔的主機埠並同步改上面兩個變數。
 - 執行前先確認 3000 埠沒有其他 `npm run dev` 在跑：本機會沿用已在跑的伺服器，那台可能接的是別的資料庫。
 - 註冊每個 IP 每分鐘限 3 次，一次執行會用掉 2 次；一分鐘內重跑可能遇到 429，等一分鐘或 `down -v` 換一個新資料庫即可。
+
+**CI**：`.github/workflows/ci.yml` 的 `e2e` job 用同一個 compose 檔，`npm run build` 後以 `npm run start` 跑整組測試；`BETTER_AUTH_SECRET` 每次現場產生並遮蔽，不用 GitHub Secrets。失敗時到該次執行的 Artifacts 下載 `playwright-traces`（保留 7 天），用 `npx playwright show-trace <檔案>` 看每一步的畫面與網路請求。
 
 **改用 Neon branch**：建一個測試專用的 branch，先套用 migration（`export DATABASE_URL=…` 後 `npm run db:migrate`），不要設 `DATABASE_WS_PROXY`，其餘變數同上。每次執行都會在資料庫留下測試帳號（`english.spec.ts` 用的試用帳號會自己結束），請只用在拋棄式的 branch。
 
