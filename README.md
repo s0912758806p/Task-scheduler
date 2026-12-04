@@ -318,10 +318,24 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 
 `e2e/main-flow.spec.ts` 走完主要流程：快速新增 → 拖到進行中 → 詳細欄改優先級 → 刪除再復原 → 建第二個看板 → ⌘K 跳到另一個看板的任務 → 今日焦點 → 重新整理後資料仍在 → 全程沒有請求通知權限。`e2e/signup.spec.ts` 從登入頁的「註冊」分頁實際註冊，確認跳到 `/focus` 且側欄顯示新帳號名稱。`e2e/english.spec.ts` 走英文介面：`/login?lang=en` → 試用 → 範例任務 → 今日焦點與看板上沒有任何中日韓文字 → 用指令面板切回中文 →「結束試用」。中文的兩個 spec 把瀏覽器語言固定為 `zh-TW`（Playwright 預設是 en-US）。
 
-- 需要一個**測試專用的 Neon branch**，先套用 migration（`export DATABASE_URL=…` 後 `npm run db:migrate`），另需 `BETTER_AUTH_SECRET` 與 `BETTER_AUTH_URL=http://localhost:3000`。
-- 首次執行先安裝瀏覽器：`npx playwright install chromium`。
-- 沒有設定 `DATABASE_URL` 時整組測試會自動略過，`npm run test:e2e` 仍以 0 結束。每次執行都會在資料庫留下測試帳號（`english.spec.ts` 用的試用帳號會自己結束），請只用在拋棄式的測試 branch。
-- 註冊每個 IP 每分鐘限 3 次，一次執行會用掉 2 次；一分鐘內重跑可能遇到 429。
+**用本機 Docker 跑（建議，不需要 Neon 帳號）**：`e2e/docker-compose.yml` 起一個拋棄式 Postgres 17（`localhost:55432`）和 Neon 官方的 WebSocket proxy（`localhost:55433`），網站用的 `@neondatabase/serverless` driver 透過 proxy 連進去；兩個映像都釘死版本，埠只綁在 `127.0.0.1`。`DATABASE_WS_PROXY` 有設定時，`e2e/global-setup.ts` 會先套用 migration（重複套用沒關係）。
+
+```bash
+docker compose -f e2e/docker-compose.yml up -d --wait
+npx playwright install chromium   # 第一次才需要
+DATABASE_URL=postgres://postgres:postgres@localhost:55432/e2e DATABASE_WS_PROXY=localhost:55433 \
+  BETTER_AUTH_SECRET="$(openssl rand -base64 32)" BETTER_AUTH_URL=http://localhost:3000 npm run test:e2e
+docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
+```
+
+- 帳密 `postgres`／`postgres` 是只存在這個容器裡的拋棄值，不是密鑰。`DATABASE_WS_PROXY` 只接受 `localhost`／`127.0.0.1`（driver 這時走未加密的 WebSocket），正式環境不要設定。
+- 55432／55433 被占用時 `up` 會失敗並指出哪個埠：先停掉占用的程式，或改 compose 檔的主機埠並同步改上面兩個變數。
+- 執行前先確認 3000 埠沒有其他 `npm run dev` 在跑：本機會沿用已在跑的伺服器，那台可能接的是別的資料庫。
+- 註冊每個 IP 每分鐘限 3 次，一次執行會用掉 2 次；一分鐘內重跑可能遇到 429，等一分鐘或 `down -v` 換一個新資料庫即可。
+
+**改用 Neon branch**：建一個測試專用的 branch，先套用 migration（`export DATABASE_URL=…` 後 `npm run db:migrate`），不要設 `DATABASE_WS_PROXY`，其餘變數同上。每次執行都會在資料庫留下測試帳號（`english.spec.ts` 用的試用帳號會自己結束），請只用在拋棄式的 branch。
+
+沒有設定 `DATABASE_URL` 時整組測試會自動略過，`npm run test:e2e` 仍以 0 結束；在 CI（有 `CI` 環境變數）則直接報錯，不會整組略過變成綠燈。
 
 ### 部署到 Vercel
 

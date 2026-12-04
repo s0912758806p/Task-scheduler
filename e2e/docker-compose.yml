@@ -1,0 +1,34 @@
+# Throw-away database for the Playwright E2E suite, used locally and by CI's `e2e` job.
+# - postgres: plain Postgres 17 on localhost:55432 (user/password `postgres`, database `e2e`; these
+#   are throw-away values for a container that never holds real data, not secrets).
+# - wsproxy: Neon's official WebSocket proxy on localhost:55433, so the app's @neondatabase/serverless
+#   driver can reach that Postgres. The app uses it only when DATABASE_WS_PROXY=localhost:55433.
+# Host ports are 55432/55433 (not 5432) so they rarely clash with another local Postgres, and are
+# bound to 127.0.0.1 only. Both images are pinned by digest. e2e/global-setup.ts applies the migrations on every run.
+#   docker compose -f e2e/docker-compose.yml up -d --wait   # start (returns once Postgres is ready)
+#   docker compose -f e2e/docker-compose.yml down -v        # stop and delete all data
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: e2e
+    ports:
+      - '127.0.0.1:55432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d e2e']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  wsproxy:
+    image: ghcr.io/neondatabase/wsproxy@sha256:7f2e2149aa6a57ba382a140102fba44f5053f3e44389ccc18adcecf896054efb
+    environment:
+      APPEND_PORT: postgres:5432
+      ALLOW_ADDR_REGEX: '.*'
+      LOG_TRAFFIC: 'false'
+    ports:
+      - '127.0.0.1:55433:80'
+    depends_on:
+      postgres:
+        condition: service_healthy
