@@ -231,7 +231,7 @@ flowchart LR
     CI["CI：tsc · lint · Vitest · build"]
     Uptime["每日健康檢查"]
   end
-  Uptime -->|探測 /login、/api/auth/ok| Vercel
+  Uptime -->|探測 /login、/api/health| Vercel
 ```
 
 ```
@@ -364,7 +364,7 @@ docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 
 ### 每日健康檢查
 
-[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/auth/ok`，把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
+[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/health`（公開端點，執行 `select 1`，成功回 200、資料庫連不上回 503，不帶錯誤細節；每天這一次查詢也讓 Supabase 免費專案不會因閒置被暫停），把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
 
 - 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
 - 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。

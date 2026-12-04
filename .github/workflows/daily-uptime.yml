@@ -1,8 +1,9 @@
 # Daily production health check, logged to docs/uptime.md.
 # - Runs every day at 01:17 UTC (09:17 Asia/Taipei), or by hand from the Actions tab. The minute is
 #   off the hour on purpose: GitHub delays or drops scheduled runs most often at :00.
-# - Probes /login (page) and /api/auth/ok (server API) on the production site and appends one
-#   row (Taipei time, status codes, response times in ms, ✅/❌) to docs/uptime.md.
+# - Probes /login (page) and /api/health (server API plus a `select 1` on the database) on the
+#   production site and appends one row (Taipei time, status codes, response times in ms, ✅/❌)
+#   to docs/uptime.md. The daily database query also keeps the free Supabase project from pausing.
 # - Commits to the default branch `release` as the repo owner's GitHub noreply address, so the
 #   commit counts toward the owner's contribution graph without exposing a real email.
 # - Pushes with the built-in GITHUB_TOKEN: pushes made with it do not trigger other workflows
@@ -47,7 +48,7 @@ jobs:
             echo "$out" | awk '{ printf "%s %d\n", ($1 == "" ? "000" : $1), $2 * 1000 }'
           }
           read -r page_code page_ms < <(probe /login)
-          read -r api_code api_ms < <(probe /api/auth/ok)
+          read -r api_code api_ms < <(probe /api/health)
           if [ "$page_code" = 200 ] && [ "$api_code" = 200 ]; then ok=true; mark='✅'; else ok=false; mark='❌'; fi
           now=$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')
           echo "| $now | $page_code | $page_ms | $api_code | $api_ms | $mark |" >> "$LOG"
