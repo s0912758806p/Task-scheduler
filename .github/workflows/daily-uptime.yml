@@ -3,7 +3,8 @@
 #   off the hour on purpose: GitHub delays or drops scheduled runs most often at :00.
 # - Probes /login (page) and /api/health (server API plus a `select 1` on the database) on the
 #   production site and appends one row (Taipei time, status codes, response times in ms, ✅/❌)
-#   to docs/uptime.md. The daily database query also keeps the free Supabase project from pausing.
+#   to docs/uptime.md. The daily database query is also meant to keep the free Supabase project from
+#   pausing for inactivity (whether Supabase counts it as activity is not yet confirmed).
 # - Commits to the default branch `release` as the repo owner's GitHub noreply address, so the
 #   commit counts toward the owner's contribution graph without exposing a real email.
 # - Pushes with the built-in GITHUB_TOKEN: pushes made with it do not trigger other workflows

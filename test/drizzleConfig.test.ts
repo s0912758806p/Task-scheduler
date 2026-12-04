@@ -13,6 +13,12 @@ describe('migrationUrl', () => {
     expect(migrationUrl({ DATABASE_URL: 'a', DATABASE_URL_MIGRATE: '' })).toBe('a');
   });
 
+  it('requires TLS for a cloud database', () => {
+    expect(migrationUrl({ DATABASE_URL_MIGRATE: 'postgres://u:p@aws-0-x.pooler.supabase.com:5432/postgres' })).toBe(
+      'postgres://u:p@aws-0-x.pooler.supabase.com:5432/postgres?sslmode=require',
+    );
+  });
+
   it('is empty when neither is set', () => {
     expect(migrationUrl({})).toBe('');
   });

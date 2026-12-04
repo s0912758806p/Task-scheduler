@@ -292,7 +292,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 
 | 變數 | 說明 |
 |------|------|
-| `DATABASE_URL` | 網站執行時用的 Postgres 連線字串。正式環境是 Supabase 的 transaction pooler（埠 6543）；驅動是 postgres-js（關閉 prepared statement，transaction pooler 不支援），任何 Postgres 都連得上，例如端對端測試的本機容器；`npm test` 用 PGlite，不需要 |
+| `DATABASE_URL` | 網站執行時用的 Postgres 連線字串。正式環境是 Supabase 的 transaction pooler（埠 6543）；驅動是 postgres-js（關閉 prepared statement，transaction pooler 不支援），任何 Postgres 都連得上，例如端對端測試的本機容器。非本機的資料庫若網址沒寫 `sslmode`，會自動加上 `sslmode=require`（一定加密；不驗證憑證）；`npm test` 用 PGlite，不需要 |
 | `DATABASE_URL_MIGRATE` | 只給 migration 用（`npm run db:migrate`，Vercel 建置時也會跑）：Supabase 的 session pooler（埠 5432）。沒設定時 migration 改用 `DATABASE_URL`，本機與端對端測試只有一個資料庫，留空即可 |
 | `BETTER_AUTH_SECRET` | 簽署登入 session 的密鑰，以 `openssl rand -base64 32` 產生；Production 與 Preview 各用一組，類型設為 Secret |
 | `BETTER_AUTH_URL` | 網站的公開網址：本機 `http://localhost:3000`，正式環境 `https://task-scheduler-rouge-gr925.vercel.app` |
@@ -346,13 +346,14 @@ docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 2. 在 [Supabase](https://supabase.com) 開兩個專案，**正式與非正式各用一個資料庫**：`task-scheduler`（Production）與 `task-scheduler-preview`（Preview 與本機開發），區域選和 Vercel 函式同一區（Vercel 專案設定的 Functions 頁面）。每個專案的 Dashboard「Connect」頁面有兩個要用的連線字串：
    - `DATABASE_URL`：**Transaction pooler**（埠 6543）。Vercel 的 serverless 函式每次冷啟動都開新連線，直連很快就會用光連線數。
    - `DATABASE_URL_MIGRATE`：**Session pooler**（埠 5432）。免費方案的直連（Direct connection）只有 IPv6，Vercel 的建置環境連不上。
+   - 兩條連線都會自動要求 TLS（見環境變數表）。建議同時在 Supabase 的 Database 設定開啟「Enforce SSL」，讓未加密的連線直接被拒絕。
 
    用 `vercel env add DATABASE_URL production`（Preview 與 Development 同理）在終端機輸入，不要寫進任何檔案。每次部署都會先對該環境的資料庫跑 migration。若 Preview 和 Production 共用資料庫，任何分支的預覽部署都會把未合併的 migration 套到正式資料庫，所以一定要分開。
 3. 設定其餘環境變數（見上節）。密鑰用 `vercel env add <名稱> --environment <環境>` 在終端機輸入，不要寫進任何檔案。
 4. （選填）要提供 GitHub／Google 登入時，把 OAuth 的 callback 設成正式網域：`https://task-scheduler-rouge-gr925.vercel.app/api/auth/callback/github`、`…/api/auth/callback/google`。Preview 網址每次部署都不同，所以 OAuth 登入只在正式網址可用。
 5. 部署。migration 失敗會讓部署失敗，不會上線。
 6. 部署後檢查執行期 log 沒有 `Rate limiting could not determine a client IP`。讀不到用戶端 IP 時，Better Auth 會讓所有人共用同一個計數，任何人每分鐘送 5 次登入就能把所有人鎖住；若出現這行，請在 Better Auth 設定的 `advanced.ipAddress.ipAddressHeaders` 指定 `x-vercel-forwarded-for` 等 Vercel 提供的標頭。
-7. Supabase 免費專案一段時間沒有活動會被暫停（網站會連不上資料庫，`/api/health` 回 503）。每日健康檢查每天查詢一次資料庫，正常情況下可以避免；若仍被暫停，到 Supabase Dashboard 按「Resume project」恢復。
+7. Supabase 免費專案一段時間沒有活動會被暫停（網站會連不上資料庫，`/api/health` 回 503）。每日健康檢查每天查詢一次資料庫，預期可以避免（Supabase 是否把它算成活動尚待確認）；若仍被暫停，到 Supabase Dashboard 按「Resume project」恢復。
 
 ### 持續整合（CI）
 
@@ -365,7 +366,7 @@ docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 
 ### 每日健康檢查
 
-[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/health`（公開端點，執行 `select 1`，成功回 200、資料庫連不上回 503，不帶錯誤細節；每天這一次查詢也讓 Supabase 免費專案不會因閒置被暫停），把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
+[`.github/workflows/daily-uptime.yml`](.github/workflows/daily-uptime.yml) 每天台北時間 09:17 左右檢查正式網站的 `/login` 與 `/api/health`（公開端點，執行 `select 1`，成功回 200、資料庫連不上回 503，不帶錯誤細節；每天這一次查詢預期也能讓 Supabase 免費專案不因閒置被暫停，尚待確認），把結果追加到 [`docs/uptime.md`](docs/uptime.md) 並 commit 到 `release`。
 
 - 也可以在 GitHub 的 Actions 頁面選「Daily Uptime Check」手動執行。
 - 這個 commit 只改 `docs/uptime.md`，`vercel.json` 的 `ignoreCommand` 會讓 Vercel 跳過建置；它用內建的 `GITHUB_TOKEN` 推送，也不會觸發其他 workflow。

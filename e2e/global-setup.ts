@@ -3,7 +3,7 @@
 // request is sent in Chinese (Accept-Language zh-TW), so the new user's empty default board is named
 // 「我的看板」, which main-flow.spec.ts relies on (it also pins its browser locale to zh-TW).
 // When DATABASE_URL points at this machine (the Docker database from e2e/docker-compose.yml, locally
-// or in CI; see e2e/localDb.ts) it first applies drizzle/ with drizzle-orm's migrator, which is
+// or in CI; see isLocalDatabaseUrl in src/server/db/url.ts) it first applies drizzle/ with drizzle-orm's migrator, which is
 // idempotent. A cloud database is never migrated here: run `npm run db:migrate` against it yourself.
 // Does nothing without DATABASE_URL (the whole suite skips then).
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { request, type FullConfig } from '@playwright/test';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
-import { isLocalDatabaseUrl } from './localDb';
+import { isLocalDatabaseUrl } from '../src/server/db/url';
 
 export const STATE_PATH = 'e2e/.auth/state.json';
 
