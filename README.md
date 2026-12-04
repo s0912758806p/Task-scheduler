@@ -282,7 +282,7 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 3. （選填，不設定就只有 email／密碼登入）建立 GitHub OAuth App：Homepage URL `http://localhost:3000`、callback `http://localhost:3000/api/auth/callback/github`。
 4. （選填）建立 Google OAuth 用戶端（類型「網頁應用程式」）：重新導向 URI `http://localhost:3000/api/auth/callback/google`。
 5. 複製環境變數範本並填值：`cp .env.example .env.local`。用 `vercel env pull` 產生的 `.env.local` 裡，`DATABASE_URL` 是 Vercel 上 Development 環境的值；請確認它不是正式資料庫。
-6. 建立資料表：`npm run db:migrate`。drizzle-kit 只讀 `.env`、不讀 `.env.local`，請先在 shell 設定 `DATABASE_URL`，例如 `export $(grep '^DATABASE_URL=' .env.local)`。
+6. 建立資料表：`npm run db:migrate`。drizzle-kit 只讀 `.env`、不讀 `.env.local`，請先在 shell 設定 `DATABASE_URL`（有 `DATABASE_URL_MIGRATE` 就一起設定，migration 會優先用它），例如 `export $(grep -E '^DATABASE_URL(_MIGRATE)?=.' .env.local)`。
 7. 啟動：`npm run dev`，開啟 `http://localhost:3000`。
 8. 檢查：`npm test`、`npx tsc --noEmit`、`npm run lint`、`npm run build`。
 
@@ -292,7 +292,8 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 
 | 變數 | 說明 |
 |------|------|
-| `DATABASE_URL` | Neon 的 Postgres 連線字串。驅動是 postgres-js（關閉 prepared statement），任何 Postgres 都連得上，例如端對端測試的本機容器；`npm test` 用 PGlite，不需要 |
+| `DATABASE_URL` | 網站執行時用的 Postgres 連線字串。正式環境是 Supabase 的 transaction pooler（埠 6543）；驅動是 postgres-js（關閉 prepared statement，transaction pooler 不支援），任何 Postgres 都連得上，例如端對端測試的本機容器；`npm test` 用 PGlite，不需要 |
+| `DATABASE_URL_MIGRATE` | 只給 migration 用（`npm run db:migrate`，Vercel 建置時也會跑）：Supabase 的 session pooler（埠 5432）。沒設定時 migration 改用 `DATABASE_URL`，本機與端對端測試只有一個資料庫，留空即可 |
 | `BETTER_AUTH_SECRET` | 簽署登入 session 的密鑰，以 `openssl rand -base64 32` 產生；Production 與 Preview 各用一組，類型設為 Secret |
 | `BETTER_AUTH_URL` | 網站的公開網址：本機 `http://localhost:3000`，正式環境 `https://task-scheduler-rouge-gr925.vercel.app` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 選填，兩個都有值才啟用 GitHub 登入 |
@@ -311,7 +312,7 @@ Vercel 的 Neon 整合還會加上 `POSTGRES_*`、`PG*`、`NEON_*` 等變數，�
 | `npm test` | 單元與 API 測試（Vitest + PGlite，不需要資料庫） |
 | `npm run test:e2e` | 端對端測試（Playwright），見下節 |
 | `npm run db:generate` | 依 schema 變更產生 migration |
-| `npm run db:migrate` | 套用 migration（`DATABASE_URL` 需在 shell 設定） |
+| `npm run db:migrate` | 套用 migration（`DATABASE_URL_MIGRATE` 或 `DATABASE_URL` 需在 shell 設定） |
 | `npm run db:studio` | Drizzle Studio |
 
 ### 端對端測試
