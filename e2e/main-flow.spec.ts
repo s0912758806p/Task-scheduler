@@ -74,9 +74,11 @@ test('main flow', async ({ page }) => {
   await page.getByRole('dialog').getByLabel('看板名稱').fill('第二個看板');
   // AntD renders a two-character Chinese button label with a space (「建 立」), so match both.
   await page.getByRole('dialog').getByRole('button', { name: /^建\s?立$/ }).click();
-  // Wait for the navigation itself: the first board's URL already matches the /b/… pattern.
-  await expect(page).not.toHaveURL(firstBoardUrl);
-  await expect(page).toHaveURL(/\/b\/[^/?]+$/);
+  // Wait for a board id other than the first one. Checking only "URL differs from the first board"
+  // is not enough: if the detail panel's ?task=… is still in the URL, that passes at once, and the
+  // panel closing then lands on the first board's plain URL, which would be taken as the second.
+  const firstBoardPath = new URL(firstBoardUrl).pathname;
+  await expect(page).toHaveURL((url) => /^\/b\/[^/]+$/.test(url.pathname) && url.pathname !== firstBoardPath);
   const secondBoardUrl = page.url();
   await page.getByPlaceholder(/快速新增/).first().fill('串接天氣 API');
   await page.getByPlaceholder(/快速新增/).first().press('Enter');
