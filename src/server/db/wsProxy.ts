@@ -21,7 +21,7 @@ export function parseWsProxy(value: string | undefined): string | null {
 }
 
 /** Configures the Neon driver for this process; call before creating a Pool. */
-export function configureNeon(env: NodeJS.ProcessEnv = process.env): void {
+export function configureNeon(env: Record<string, string | undefined> = process.env): void {
   // Node has no global WebSocket constructor the Neon driver can use.
   neonConfig.webSocketConstructor = ws;
   const proxy = parseWsProxy(env.DATABASE_WS_PROXY);

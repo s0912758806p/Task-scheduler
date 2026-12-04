@@ -19,7 +19,7 @@ A kanban task manager with a cross-board **Today** view that groups everything o
 
 - **Quick add in English:** the quick-add box understands `!urgent` / `!high` / `!medium` / `!low`, `#tags`, `today`, `tomorrow`, full weekday names (`friday` = the next Friday) and `next monday`, in any UI language and case-insensitive. Words must be whitespace-delimited (`today's` stays in the title) and abbreviations such as `Mon` are not parsed. Chinese keywords keep working too.
 - **Try it without signing up:** the login page's "Try it without signing up" (「不註冊，直接試用」) button creates a guest account with sample tasks; guests and their data are deleted after 24 hours.
-- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request.
+- **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Ant Design · Redux Toolkit / RTK Query · Better Auth · Drizzle ORM · Neon Postgres · Vercel. Tested with Vitest + PGlite (in-memory Postgres) and Playwright; CI runs type-check, lint, tests and build on every pull request, plus the Playwright end-to-end suite against the production build on a throw-away Postgres (no secrets needed).
 - **Engineering highlights** (details in [技術亮點](#技術亮點)):
   - Optimistic updates with rollback, plus a command-based undo / redo stack.
   - Fractional card positions: a drag usually writes one row; a column is renumbered only when the gap runs out.
@@ -292,7 +292,8 @@ test/  e2e/     Vitest 單元與 API 測試、Playwright 端對端測試
 
 | 變數 | 說明 |
 |------|------|
-| `DATABASE_URL` | Neon 的 Postgres 連線字串。驅動 `@neondatabase/serverless` 走 Neon 的 WebSocket，一般本機 Postgres 連不上；`npm test` 用 PGlite，不需要 |
+| `DATABASE_URL` | Neon 的 Postgres 連線字串。驅動 `@neondatabase/serverless` 走 Neon 的 WebSocket，一般本機 Postgres 要搭配下一列的 proxy 才連得上；`npm test` 用 PGlite，不需要 |
+| `DATABASE_WS_PROXY` | 只給端對端測試的本機資料庫用（`localhost:55433`，見「端對端測試」）：driver 改走 `e2e/docker-compose.yml` 裡的 Neon WebSocket proxy。只接受 `localhost`／`127.0.0.1`；正式環境與 Vercel 不要設定 |
 | `BETTER_AUTH_SECRET` | 簽署登入 session 的密鑰，以 `openssl rand -base64 32` 產生；Production 與 Preview 各用一組，類型設為 Secret |
 | `BETTER_AUTH_URL` | 網站的公開網址：本機 `http://localhost:3000`，正式環境 `https://task-scheduler-rouge-gr925.vercel.app` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 選填，兩個都有值才啟用 GitHub 登入 |
@@ -354,7 +355,12 @@ docker compose -f e2e/docker-compose.yml down -v   # 用完刪掉容器與資料
 
 ### 持續整合（CI）
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在每個 pull request、推到 `release`／`main` 時依序執行 `npm ci`、`tsc --noEmit`、`npm run lint`、`npm test`、`npm run build`（Node 22）。只用內建的 `GITHUB_TOKEN`、權限 `contents: read`，不需要任何密鑰：測試用記憶體中的 PGlite，build 不連資料庫。結果顯示在 README 最上方的徽章。
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在每個 pull request、推到 `release`／`main` 時平行跑兩個 job（Node 22）：
+
+- `check`：依序執行 `npm ci`、`tsc --noEmit`、`npm run lint`、`npm test`、`npm run build`。測試用記憶體中的 PGlite，build 不連資料庫。
+- `e2e`：用 `e2e/docker-compose.yml` 起拋棄式 Postgres 與 Neon WebSocket proxy，`npm run build` 後對 `npm run start` 跑整組 Playwright 端對端測試；`CI` 環境下少了 `DATABASE_URL` 會直接失敗，不會整組略過。失敗時上傳 trace（細節見「端對端測試」）。
+
+只用內建的 `GITHUB_TOKEN`、權限 `contents: read`，不用 GitHub Secrets：資料庫帳密是寫死的拋棄值，`BETTER_AUTH_SECRET` 每次現場產生並遮蔽。結果顯示在 README 最上方的徽章。
 
 ### 每日健康檢查
 
